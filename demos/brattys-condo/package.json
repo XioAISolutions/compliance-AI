@@ -1,0 +1,12 @@
+{
+  "name": "brattys-condo-demo",
+  "private": true,
+  "type": "module",
+  "description": "Private disclosure package consistency check: fictional Maple Ridge Towers demo",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "eval": "node eval.mjs",
+    "build": "node scripts/build-sendable.mjs",
+    "start": "node server.mjs"
+  }
+}

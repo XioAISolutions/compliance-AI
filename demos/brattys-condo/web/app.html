@@ -5,10 +5,11 @@
 <meta http-equiv="Content-Security-Policy" content="__CSP__">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Maple Ridge Towers: disclosure package check</title>
+<meta name="claude:search" content="An offline demonstration that checks a fictional Ontario condominium disclosure package for inconsistencies between its documents. Each finding shows the matching passages side by side, verified word for word. The viewer can edit documents, rerun the check, approve the report and inspect a tamper-evident activity record.">
 <style>
   :root { --ink:#1c2230; --muted:#5b6475; --line:#dde1e8; --bg:#f6f7f9; --card:#fff; --accent:#1f4e79;
           --high:#a4262c; --med:#a15c00; --low:#4a5568; --ok:#1e6b3a; --okbg:#e8f4ec; --warnbg:#fdf1e6; --badbg:#fbeaea; }
-  * { box-sizing:border-box }
+  * { box-sizing:border-box } html { color-scheme:light }
   body { margin:0; font:15px/1.5 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color:var(--ink); background:var(--bg) }
   header { background:#14213d; color:#fff; padding:28px 32px 22px }
   header h1 { font:600 26px/1.2 Georgia, "Times New Roman", serif; margin:0 0 6px }
@@ -100,6 +101,7 @@
     <div class="row"><input type="text" id="reviewer" placeholder="Reviewing lawyer's name"><button class="btn" id="approve">Approve this report</button><button class="btn ghost" id="export" disabled>Export the review memo</button></div>
     <div class="msg" id="approve-msg"></div>
     <p class="hash" id="fingerprint"></p>
+    <div id="memo-box" hidden><textarea id="memo" readonly aria-label="Review memo" style="min-height:200px"></textarea><div class="row"><button class="btn ghost" id="copy">Copy the memo</button><span id="copy-msg" class="sum"></span></div></div>
   </div>
 
   <h2>Record of everything that happened</h2>
@@ -236,6 +238,7 @@ $("invent").onclick = () => {
 $("approve").onclick = () => {
   const name = $("reviewer").value.trim();
   if (!name) { $("approve-msg").className = "msg bad"; $("approve-msg").textContent = "Enter the reviewing lawyer's name first."; return; }
+  $("memo-box").hidden = true;
   approval = { reviewer: name, ts: new Date().toISOString(), reportHash: reportHash(result) };
   log_("report.approved", { reviewer: name, reportHash: approval.reportHash });
   renderApproval();
@@ -245,7 +248,13 @@ $("export").onclick = () => {
   log_("memo.exported", { reviewer: approval.reviewer });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([text], { type: "text/markdown" }));
-  a.download = "maple-ridge-review-memo.md"; a.click();
+  a.download = "maple-ridge-review-memo.md";
+  try { a.click(); } catch {}
+  $("memo").value = text; $("memo-box").hidden = false;
+};
+$("copy").onclick = async () => {
+  try { await navigator.clipboard.writeText($("memo").value); $("copy-msg").textContent = "Copied."; }
+  catch { $("memo").select(); $("copy-msg").textContent = "Select the text and copy it."; }
 };
 $("tamper").onclick = () => {
   const target = log.find((e) => e.type === "report.approved") || log[0];

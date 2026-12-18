@@ -65,6 +65,14 @@ const PCT = "(?<v>\\d+(?:\\.\\d+)?)%";
 const WORDNUM = "(?<v>[a-z]+ \\(\\d+\\)|\\d+)";
 const DATE = "(?<v>[A-Z][a-z]+ \\d{1,2}, \\d{4})";
 
+// Review order: purchaser rights and money first, then the building, then house rules.
+export const PRIORITY = [
+  "rescission_days", "deposit_pct", "occupancy_first", "occupancy_outside", "unit_fee",
+  "budget_total", "budget_arithmetic", "reserve_contribution", "shared_facilities_pct",
+  "residential_units", "parking_units", "storage_units", "pet_limit", "min_lease_months",
+  "unit_proportion", "visitor_parking", "storeys",
+];
+
 export const FACT_TYPES = [
   { key: "residential_units", label: "Number of residential units", kind: "count", severity: "high",
     patterns: [`${NUM} residential units`],
@@ -293,7 +301,8 @@ export function compare(facts, docs) {
   }
 
   const order = { high: 0, medium: 1, low: 2 };
-  findings.sort((a, b) => order[a.severity] - order[b.severity] || a.label.localeCompare(b.label));
+  const rank = (f) => { const i = PRIORITY.indexOf(f.key.split(":")[0]); return i < 0 ? 99 : i; };
+  findings.sort((a, b) => rank(a) - rank(b) || order[a.severity] - order[b.severity] || a.label.localeCompare(b.label));
   findings.forEach((f, i) => { f.number = i + 1; });
   return { findings, passed };
 }

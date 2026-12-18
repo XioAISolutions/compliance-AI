@@ -92,5 +92,22 @@ check(verifyAudit(log).ok, "Audit log verifies intact");
 log[1].data.reviewer = "Someone Else";
 check(!verifyAudit(log).ok && verifyAudit(log).brokenAt === 2, "Changing an old audit entry is detected", `broken at entry ${verifyAudit(log).brokenAt}`);
 
+// Grace: every quote she shows is word for word, she refuses to guess, and the trap is rejected.
+{
+  const { ask, opening } = await import("./engine/grace.mjs");
+  const st = { result: r, docs: dirty, approval: null, mode: "hosted" };
+  const qs = ["What should we fix first?", "Show me the deposit problem", "unit 1204 fees", "pets", "leasing", "occupancy date", "reserve fund", "parking", "storage lockers", "shared facilities", "rescission", "budget"];
+  const answers = qs.map((q) => ask(q, st));
+  const cites = answers.flatMap((a) => a.cites || []);
+  const verbatim = cites.every((c) => dirty.some((d) => d.text.includes(c.quote)));
+  check(answers.every((a) => a.kind !== "fallback"), "Grace answers every document question", qs.filter((q, i) => answers[i].kind === "fallback").join(", "));
+  check(cites.length > 0 && verbatim, `Every quote Grace shows is word for word (${cites.length} quotes)`);
+  check(ask("what's the weather in Vaughan", st).kind === "fallback" && ask("who will win the election", st).kind === "fallback", "Grace declines questions outside the documents");
+  check(ask("Can you make something up?", st).trapRejected === true, "Grace's invented fact is rejected by the checker");
+  const letter = ask("draft the letter to the developer's lawyer", st);
+  check(letter.letter && letter.canCopy === false && r.findings.every((f) => letter.letter.includes(f.label)), "Draft letter lists every finding and stays locked until sign-off");
+  check(/12 places/.test(opening(r).text), "Grace's opening matches the report");
+}
+
 console.log(`\n${failures === 0 ? "ALL CHECKS PASSED" : `${failures} CHECK(S) FAILED`}`);
 process.exit(failures ? 1 : 0);

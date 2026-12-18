@@ -57,11 +57,28 @@
   table.audit td, table.audit th { border-bottom:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top }
   .qa dt { font-weight:600; margin-top:12px } .qa dd { margin:4px 0 0 0; color:#2e3646 }
   .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:14px } @media (max-width:760px) { .grid2 { grid-template-columns:1fr } .body { padding-left:16px } }
+  .grace { background:var(--card); border:1px solid var(--line); border-radius:12px; margin:-36px 0 22px; box-shadow:0 6px 24px rgba(20,33,61,.10); overflow:hidden }
+  .grace-head { display:flex; gap:12px; align-items:center; padding:14px 16px; border-bottom:1px solid var(--line) }
+  .grace-av { width:38px; height:38px; border-radius:50%; background:#14213d; color:#fff; display:flex; align-items:center; justify-content:center; font:600 18px Georgia, serif; flex:none }
+  .grace-head b { display:block } .grace-head span { color:var(--muted); font-size:13px }
+  .chat { max-height:460px; overflow-y:auto; padding:14px 16px; display:flex; flex-direction:column; gap:10px }
+  .bub { max-width:88%; padding:10px 13px; border-radius:12px; font-size:14.5px }
+  .bub.g { background:#f1f4f9; align-self:flex-start; border-top-left-radius:4px }
+  .bub.u { background:var(--accent); color:#fff; align-self:flex-end; border-top-right-radius:4px }
+  .bub ol { margin:6px 0 0; padding-left:20px } .bub li { margin:3px 0 }
+  .bub .src { background:#fff; margin:8px 0 0 }
+  .bub .link { background:none; border:0; color:var(--accent); text-decoration:underline; padding:0; cursor:pointer; font-size:13px; margin-top:6px }
+  .bub textarea { min-height:220px; margin-top:8px; background:#fff }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; padding:0 16px 12px }
+  .chip { border:1px solid var(--accent); color:var(--accent); background:#fff; border-radius:999px; padding:5px 12px; font-size:13px; cursor:pointer }
+  .ask { display:flex; gap:8px; padding:12px 16px; border-top:1px solid var(--line); background:#fafbfc }
+  .ask input { flex:1; min-width:0 }
+  .card.flash { box-shadow:0 0 0 3px #ffe9a8 }
   footer { color:var(--muted); font-size:13px; max-width:1080px; margin:0 auto; padding:0 20px 40px }
 </style>
 </head>
 <body>
-<header>
+<header style="padding-bottom:58px">
   <h1>Maple Ridge Towers: disclosure package check</h1>
   <p>Prepared for Brattys LLP by XIO AI. Every document in this package is fictional.</p>
   <div class="badges">
@@ -72,6 +89,13 @@
   </div>
 </header>
 <main>
+  <section class="grace" aria-label="Ask Grace">
+    <div class="grace-head"><div class="grace-av">G</div><div><b>Grace</b><span>Your review assistant. She answers only from these documents and quotes them word for word.</span></div></div>
+    <div class="chat" id="chat" aria-live="polite"></div>
+    <div class="chips" id="chips"></div>
+    <div class="ask"><input type="text" id="q" placeholder="Ask Grace about deposits, fees, dates, parking, pets…" aria-label="Ask Grace"><button class="btn" id="send">Ask</button></div>
+  </section>
+
   <div class="stats" id="stats"></div>
 
   <h2>What it found</h2>
@@ -89,7 +113,7 @@
     <div class="row">
       <button class="btn" id="rerun">Run the check again</button>
       <button class="btn ghost" id="reset">Put the documents back</button>
-      <button class="btn ghost" id="invent">Have the AI invent a fact</button>
+      <button class="btn ghost" id="invent">Have Grace invent a fact</button>
       <button class="btn ghost" id="ai" hidden>Read with the local AI model</button>
     </div>
     <div class="msg" id="edit-msg"></div>
@@ -130,6 +154,7 @@
     <ul>
       <li>It does not give legal advice or decide what is material. A lawyer reviews every flag.</li>
       <li>__LIMIT_READER__</li>
+      <li>On this page Grace answers a set range of questions from the checker's verified findings. She does not browse, remember past visits or answer questions outside these documents.</li>
       <li>It checks that documents agree with each other and with one statutory period. It does not review a package against every requirement of the Condominium Act, 1998.</li>
       <li>The rescission note cites section 73 of the Condominium Act, 1998. Counsel should confirm the wording against the current statute.</li>
     </ul>
@@ -183,7 +208,7 @@ function run(facts, why) {
     ? `Read ${result.factsRead} facts across ${result.documents.length} documents in ${result.ms} ms. Each item below shows the words from each document, side by side, with the line it came from.`
     : "No inconsistencies. Every fact the checker read agrees across the documents.";
   $("findings").innerHTML = result.findings.map((f, i) => `
-    <details class="card" ${i < 3 ? "open" : ""}><summary><span class="num">${f.number}</span><span><span class="title">${esc(f.label)}</span><br><span class="sum">${esc(f.summary)}</span></span><span class="sev ${f.severity}">${f.severity}</span></summary>
+    <details class="card" id="f-${f.number}" ${i < 3 ? "open" : ""}><summary><span class="num">${f.number}</span><span><span class="title">${esc(f.label)}</span><br><span class="sum">${esc(f.summary)}</span></span><span class="sev ${f.severity}">${f.severity}</span></summary>
     <div class="body">
       ${f.sources.map((s) => `<div class="src"><div class="doc">${esc(shortName(s.docTitle))}, line ${s.line}</div><q>${highlight(s.quote, f.key)}</q><div class="verified">✓ Found word for word in this document${s.source && s.source.startsWith("model") ? ", read by the local AI" : ""}</div></div>`).join("")}
       ${f.computed ? `<p class="note">Recomputed from Schedule D: <b>${esc(f.computed.display)}</b> a month (${esc(f.computed.basis)}). The schedule supports the budget statement's figure.</p>` : ""}
@@ -203,6 +228,7 @@ function renderTabs() {
 
 function renderApproval() {
   const ok = canExport(result, approval);
+  if (typeof refreshLetterButtons === "function") refreshLetterButtons();
   $("export").disabled = !ok;
   const m = $("approve-msg");
   if (approval && !ok) { m.className = "msg bad"; m.textContent = `The report changed after ${approval.reviewer} approved it, so export is blocked until it is approved again.`; }
@@ -214,7 +240,7 @@ function renderApproval() {
 function renderAudit() {
   const v = verifyAudit(log);
   $("chain").innerHTML = v.ok ? `<b style="color:var(--ok)">✓ Record intact (${v.entries} entries)</b>` : `<b style="color:var(--high)">✗ Record altered at entry ${v.brokenAt}</b>`;
-  const label = { "check.run": "Check run", "report.approved": "Report approved", "memo.exported": "Memo exported", "fact.rejected": "Invented fact rejected", "document.edited": "Document edited", "model.read": "Local AI read the documents" };
+  const label = { "check.run": "Check run", "report.approved": "Report approved", "memo.exported": "Memo exported", "fact.rejected": "Invented fact rejected", "document.edited": "Document edited", "model.read": "Local AI read the documents", "letter.drafted": "Grace drafted the letter to the developer's lawyer", "letter.copied": "Approved letter copied" };
   $("audit").innerHTML = log.slice().reverse().map((e) => `<tr><td>${e.seq}</td><td>${e.ts.replace("T", " ").slice(0, 19)}</td><td>${esc(label[e.type] || e.type)}${e.data && e.data.reviewer ? `: ${esc(e.data.reviewer)}` : ""}${e.data && e.data.findings !== undefined ? `: ${e.data.findings} findings` : ""}${e.data && e.data.reason && e.type !== "check.run" ? `: ${esc(e.data.reason)}` : ""}</td><td class="hash">${e.hash.slice(0, 16)}…</td></tr>`).join("");
 }
 
@@ -233,7 +259,7 @@ $("invent").onclick = () => {
   const r = verifyFact(fake, docs);
   log_("fact.rejected", { reason: r.reason });
   const m = $("edit-msg"); m.className = "msg ok";
-  m.innerHTML = `The AI claimed the declaration says: <q>${esc(fake.quote)}</q><br><b>Rejected:</b> it ${esc(r.reason)}. It never reaches the report.`;
+  m.innerHTML = `Grace claimed the declaration says: <q>${esc(fake.quote)}</q><br><b>Rejected:</b> it ${esc(r.reason)}. It never reaches the report.`;
 };
 $("approve").onclick = () => {
   const name = $("reviewer").value.trim();
@@ -281,8 +307,50 @@ if (MODE === "server") {
     $("ai").disabled = false;
   };
 }
+
+// ---- Grace ----
+function bubble(who, html) { const b = document.createElement("div"); b.className = "bub " + who; b.innerHTML = html; $("chat").appendChild(b); $("chat").scrollTop = $("chat").scrollHeight; return b; }
+function showFinding(n) { const c = $("f-" + n); if (!c) return; c.open = true; c.classList.add("flash"); c.scrollIntoView({ behavior: "smooth", block: "start" }); setTimeout(() => c.classList.remove("flash"), 2200); }
+function renderChips(list) { $("chips").innerHTML = (list || []).map((c) => `<button class="chip">${esc(c)}</button>`).join(""); }
+let letterSeq = 0;
+function graceSay(a) {
+  let h = `<div>${esc(a.text)}</div>`;
+  if (a.list && a.list.length) h += `<ol>${a.list.map((l) => `<li>${esc(l)}</li>`).join("")}</ol>`;
+  if (a.more) h += `<div class="sum">${esc(a.more)}</div>`;
+  if (a.cites) h += a.cites.map((c) => `<div class="src"><div class="doc">${esc(c.doc)}, line ${c.line}</div><q>${highlight(c.quote, c.key)}</q><div class="verified">✓ Found word for word in this document</div></div>`).join("");
+  if (a.letter) { const id = "letter-" + (++letterSeq); h += `<textarea id="${id}" readonly aria-label="Draft letter">${esc(a.letter)}</textarea><div class="row" style="margin-top:6px"><button class="btn ghost letter-copy" data-for="${id}" ${a.canCopy ? "" : "disabled"}>Copy the letter</button><span class="sum">${a.canCopy ? "Approved, so you can copy it." : "Unlocks after a lawyer approves the report below."}</span></div>`; }
+  if (a.show) h += `<button class="link" data-show="${a.show}">Show it in the report</button>`;
+  bubble("g", h);
+  renderChips(a.chips);
+  if (a.kind === "trap") log_("fact.rejected", { reason: `Grace test: ${a.trapReason}` });
+  if (a.kind === "letter" && a.letter) log_("letter.drafted", { findings: result.findings.length });
+}
+function graceAsk(text) {
+  const t = String(text || "").trim(); if (!t) return;
+  bubble("u", esc(t)); $("q").value = "";
+  graceSay(ask(t, { result, docs, approval, mode: MODE }));
+}
+function refreshLetterButtons() {
+  const ok = canExport(result, approval);
+  document.querySelectorAll(".letter-copy").forEach((b) => { b.disabled = !ok; b.nextElementSibling.textContent = ok ? "Approved, so you can copy it." : "Unlocks after a lawyer approves the report below."; });
+}
+$("send").onclick = () => graceAsk($("q").value);
+$("q").addEventListener("keydown", (e) => { if (e.key === "Enter") graceAsk($("q").value); });
+$("chips").addEventListener("click", (e) => { if (e.target.classList.contains("chip")) graceAsk(e.target.textContent); });
+$("chat").addEventListener("click", async (e) => {
+  const n = e.target.dataset && e.target.dataset.show; if (n) return showFinding(n);
+  if (e.target.classList.contains("letter-copy") && !e.target.disabled) {
+    const ta = $(e.target.dataset.for);
+    if (!canExport(result, approval)) return refreshLetterButtons();
+    ta.value = requisitionLetter(result, approval); // always copy the letter for the report that was approved
+    log_("letter.copied", { reviewer: approval.reviewer });
+    try { await navigator.clipboard.writeText(ta.value); e.target.nextElementSibling.textContent = "Copied."; }
+    catch { ta.select(); e.target.nextElementSibling.textContent = "Select the text and copy it."; }
+  }
+});
 renderTabs();
 run(undefined, "opened");
+graceSay(opening(result));
 </script>
 </body>
 </html>

@@ -51,3 +51,14 @@ The documents are fictional, the check runs in the visitor's browser, and the pa
 Content-Security-Policy (`connect-src 'none'`) blocks it from sending anything anywhere.
 There is no AI model, no upload and no stored data on the hosted server. `/health` returns `ok`.
 The local-model version stays `npm run start:local` on the firm's own machine.
+
+## Grace on the page
+
+Grace is the first thing a visitor sees. She answers from the checker's verified result
+(`engine/grace.mjs`), so every quote she shows has already passed the word-for-word check.
+She puts findings in review order (purchaser rights and money first, the same order as the report),
+explains each one with the quoted lines, runs the invented-fact test on request, answers the
+partner's questions about data, responsibility and case law, and drafts a letter to the
+developer's lawyer listing every inconsistency. The letter can only be copied after a named
+lawyer approves the exact report, and any document edit locks it again. Questions outside the
+documents get a plain refusal rather than a guess. `node eval.mjs` checks all of this.

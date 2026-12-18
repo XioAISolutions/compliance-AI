@@ -4,7 +4,8 @@ import { loadPackage } from "../engine/load.mjs";
 const root = new URL("..", import.meta.url).pathname;
 
 export function render(mode) {
-  const engine = readFileSync(`${root}engine/engine.mjs`, "utf8").replace(/^export /gm, "");
+  const strip = (f) => readFileSync(`${root}engine/${f}`, "utf8").replace(/^import .*$/gm, "").replace(/^export /gm, "");
+  const engine = strip("engine.mjs") + "\n" + strip("grace.mjs");
   const docs = loadPackage(`${root}docs/maple-ridge`);
   const csp = mode === "server"
     ? "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:; form-action 'none'; base-uri 'none'"

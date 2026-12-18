@@ -9,6 +9,8 @@ A demo for a condo-development practice whose senior partner is cautious about A
 | "Who is responsible?" | Export is blocked until a named lawyer approves. The approval is bound to a SHA-256 fingerprint of the exact report; editing any document cancels it. |
 | "Can we prove what happened?" | Every run, rejection, approval and export goes into a hash-chained log. Changing an old entry is detected. |
 
+**Whose side:** Grace works for the developer's lawyer. She checks the package before it is delivered to buyers, so the firm catches each inconsistency before a buyer's lawyer or Tarion does, and writes the fix list for the drafting team and a plain-language note to the developer client.
+
 Everything is fictional: Maple Ridge Towers, Northgate Fictional Homes Inc., 1 Demo Crescent and every figure.
 
 ## What's in the package
@@ -48,8 +50,8 @@ The eval checks: 12/12 caught with no extras; every quote verbatim; zero finding
 
 The link opens in a simple view written for a reader who has never used the tool: large text, one
 problem per screen with the two documents' exact sentences side by side, "why it matters", and two
-large buttons (ask the developer's lawyer to fix it, or note it on the file). At the end the reader
-sees the start of the letter, types their name to approve, and gets one-tap downloads. A "Larger text"
+large buttons (fix it before buyers see it, or note it on the file). At the end the reader
+sees the start of the fix list, types their name to approve, and gets one-tap downloads. A "Larger text"
 switch makes everything bigger. "Full view" in the header (or `?full` on the link) opens the workspace
 with Grace's chat, the documents, own-file checking and the activity record; both views share the
 same calls and sign-off.
@@ -58,7 +60,7 @@ same calls and sign-off.
 ### What makes it feel alive (simple view)
 
 - Grace visibly reads the five documents on the first screen, then says how long the real check took (a few hundredths of a second) and that the reading was slowed down to watch.
-- Each problem shows two cards side by side, with the words that disagree lighting up, Grace's own plain-language note beside her face, twelve progress dots and an "In the letter" counter that bumps each time a request is added.
+- Each problem shows two cards side by side, with the words that disagree lighting up, Grace's own plain-language note beside her face, twelve progress dots and an "On the fix list" counter that bumps each time an item is added.
 - **Try to trick Grace:** change the number in a sentence the documents agree on, and Grace re-reads all five documents and flags it. Putting it back restores the identical report, so an earlier sign-off still matches. Every attempt is in the activity record.
 - **Read it to me:** Grace reads each screen aloud with the device's own voice (no key needed), or with the ElevenLabs voice when that key is set.
 - Phones set to reduce motion get the same screens with no animation.
@@ -85,8 +87,8 @@ Both routes return 404 when their key is not set.
 
 ## Exports
 
-Everything is built in the browser, with no server: the letter to the developer's lawyer, the client
-note and the review memo as Word files, the issues register as an Excel workbook (Issues, Activity
+Everything is built in the browser, with no server: the fix list for the drafting team, the note to
+the developer and the review memo as Word files, the issues register as an Excel workbook (Issues, Activity
 record, Sign-off), and a printable review pack (save as PDF from the print dialog). Downloads unlock
 only after a named lawyer approves the exact report and calls; copying is always allowed for reading.
 
@@ -96,17 +98,17 @@ Grace is the first thing a visitor sees. She answers from the checker's verified
 (`engine/grace.mjs`), so every quote she shows has already passed the word-for-word check.
 She puts findings in review order (purchaser rights and money first, the same order as the report),
 explains each one with the quoted lines, runs the invented-fact test on request, answers the
-partner's questions about data, responsibility and case law, and drafts a letter to the
-developer's lawyer listing every inconsistency. The letter can only be copied after a named
+partner's questions about data, responsibility and case law, and drafts a fix list for the
+developer's drafting team listing every inconsistency. The fix list can only be copied after a named
 lawyer approves the exact report, and any document edit locks it again. Questions outside the
 documents get a plain refusal rather than a guess. `node eval.mjs` checks all of this.
 
 ### The review, start to finish
 
 "Walk me through it" takes the lawyer through every item in review order. For each one they make a
-call: raise it with the developer's lawyer, or note it on file. Grace keeps count ("Where are we?"),
-marks each call on the report, and builds three outputs from those calls: the letter to the developer's
-lawyer, a plain-language note to the client, and the review memo. The lawyer can approve from inside
+call: fix it before the package goes out, or note it on file. Grace keeps count ("Where are we?"),
+marks each call on the report, and builds three outputs from those calls: the fix list for the drafting
+team, a plain-language note to the developer (the firm's client), and the review memo. The lawyer can approve from inside
 the chat. All three unlock only for the exact report and calls that were approved; a document edit or a
 changed call locks them again. Every call and every copy is in the tamper-evident record.
 

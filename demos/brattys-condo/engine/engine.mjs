@@ -414,7 +414,7 @@ export function memo(result, approval, decisions = {}) {
     if (f.computed) lines.push(`- Recomputed from the schedule: ${f.computed.display} (${f.computed.basis})`);
     if (f.authority) lines.push(`- Authority: ${f.authority.citation}. ${f.authority.note}`);
     lines.push("", `Why it matters: ${f.why}`);
-    if (decisions[f.key]) lines.push(`Lawyer's call: ${decisions[f.key] === "raise" ? "raise with the developer's lawyer" : "note on file only"}.`);
+    if (decisions[f.key]) lines.push(`Lawyer's call: ${decisions[f.key] === "raise" ? "fix before the package goes out" : "note on file only"}.`);
     lines.push("");
   }
   return lines.join("\n");

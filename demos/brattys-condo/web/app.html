@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>Grace: condo disclosure check (demo)</title>
-<meta name="description" content="A five-minute demo: Grace reads a condo disclosure package, shows where the documents disagree, and writes the letter for a lawyer to approve. Fictional documents, nothing to install.">
+<meta name="description" content="A five-minute demo: Grace reads a condo disclosure package, shows where the documents disagree before buyers see them, and writes the fix list for a lawyer to approve. Fictional documents, nothing to install.">
 <link rel="icon" href="__FACE__">
 <!--OG-->
 <style>
@@ -245,7 +245,7 @@
     <div class="chat" id="chat" aria-live="polite"></div>
     <form class="composer" id="composer" autocomplete="off">
       <button type="button" class="icon" id="mic" hidden aria-label="Speak to Grace"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
-      <input type="text" id="q" placeholder="Ask Grace, or say raise, note or next" aria-label="Ask Grace">
+      <input type="text" id="q" placeholder="Ask Grace, or say fix, note or next" aria-label="Ask Grace">
       <button type="button" class="icon" id="voice" hidden aria-label="Read answers aloud" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg></button>
       <button class="btn" id="send">Send</button>
     </form>
@@ -284,8 +284,8 @@
     <div class="state" id="ex-state"></div>
     <div class="approve" id="ex-approve"><input type="text" id="reviewer" placeholder="Reviewing lawyer's name" aria-label="Reviewing lawyer's name"><button class="btn" id="approve">Approve</button></div>
     <ul class="exlist" id="exlist">
-      <li><button data-ex="letter"><span class="fmt w">WORD</span><span><b>Letter to the developer's lawyer</b><small>Asks them to confirm each item you marked to raise, quoting both documents</small></span></button></li>
-      <li><button data-ex="client"><span class="fmt w">WORD</span><span><b>Note to your client</b><small>The same items in plain language</small></span></button></li>
+      <li><button data-ex="letter"><span class="fmt w">WORD</span><span><b>Fix list for the drafting team</b><small>Each item you marked to fix, with the exact wording from both documents and what to correct</small></span></button></li>
+      <li><button data-ex="client"><span class="fmt w">WORD</span><span><b>Note to the developer</b><small>The same items in plain language, for your client to confirm</small></span></button></li>
       <li><button data-ex="memo"><span class="fmt w">WORD</span><span><b>Review memo for the file</b><small>Every item, the quotes, why it matters and your call</small></span></button></li>
       <li><button data-ex="register"><span class="fmt x">EXCEL</span><span><b>Issues register</b><small>One row per quote with your calls, plus the activity record and the sign-off</small></span></button></li>
       <li><button data-ex="pack"><span class="fmt p">PDF</span><span><b>Full review pack</b><small>Everything above in one printable document. Choose Save as PDF.</small></span></button></li>
@@ -378,7 +378,7 @@ function renderIssues() {
         ${f.sources.map((s) => quoteBtn(s.docId, s.line, s.quote, f.key)).join("")}
         ${extra ? `<div class="why">${esc(extra)}</div>` : ""}
         <div class="why"><b>Why it matters:</b> ${esc(f.why)}</div>
-        <div class="decide" data-key="${esc(f.key)}"><button class="btn ${d === "raise" ? "picked" : ""}" data-decide="raise">Raise with developer</button><button class="btn ghost ${d === "note" ? "picked" : ""}" data-decide="note">Note on file</button></div>
+        <div class="decide" data-key="${esc(f.key)}"><button class="btn ${d === "raise" ? "picked" : ""}" data-decide="raise">Fix before it goes out</button><button class="btn ghost ${d === "note" ? "picked" : ""}" data-decide="note">Note on file</button></div>
         <div class="after"><span></span><button class="link" data-item="${f.number}">Talk it through with Grace</button></div>
       </div></div>`;
   }).join("") : `<p style="padding:16px">The documents agree on every fact the checker reads.</p>`;
@@ -492,8 +492,8 @@ function renderAnswer(a) {
     currentStep = a.step.key;
     h += `<div class="head">${esc(a.head)}</div><div class="ttl">${esc(a.title)}</div><table class="cmp">${a.compare.map((c) => `<tr><td>${esc(c.doc)}</td><td>${esc(c.value)}</td></tr>`).join("")}</table>${a.note ? `<div class="why">${esc(a.note)}</div>` : ""}<div class="why"><b>Why it matters:</b> ${esc(a.why)}</div>`;
     h += `<details><summary class="muted" style="cursor:pointer;margin-top:6px">Exact wording</summary>${citesOf(a).map((c) => quoteBtn(c.docId, c.line, c.quote, c.key)).join("")}</details>`;
-    h += `<div class="decide" data-key="${esc(a.step.key)}"><button class="btn" data-decide="raise">Raise with developer</button><button class="btn ghost" data-decide="note">Note on file</button></div>`;
-    if (a.step.rest > 0) h += `<div class="after"><span>${a.step.rest} after this</span><button class="link" data-raiseall="1">Raise this and the other ${a.step.rest}</button></div>`;
+    h += `<div class="decide" data-key="${esc(a.step.key)}"><button class="btn" data-decide="raise">Fix before it goes out</button><button class="btn ghost" data-decide="note">Note on file</button></div>`;
+    if (a.step.rest > 0) h += `<div class="after"><span>${a.step.rest} after this</span><button class="link" data-raiseall="1">Fix this and the other ${a.step.rest}</button></div>`;
   } else {
     h += `<div>${esc(a.text)}</div>`;
     if (a.list && a.list.length) h += `<ul>${a.list.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>`;
@@ -503,7 +503,7 @@ function renderAnswer(a) {
     if (a.start) h += `<button class="btn start" data-ask="Walk me through it">Start the review</button>`;
     if (a.approveForm && !unlocked()) h += `<div class="approve"><input type="text" class="g-name" placeholder="Reviewing lawyer's name" aria-label="Reviewing lawyer's name"><button class="btn g-approve">Approve</button></div>`;
     if (a.exports) h += `<button class="btn start" data-open-export="1">Open exports</button>`;
-    if (a.draftKind) h += `<button class="btn ghost start" data-open-export="${a.draftKind}">Open ${a.draftKind === "letter" ? "the letter" : "the client note"}</button>`;
+    if (a.draftKind) h += `<button class="btn ghost start" data-open-export="${a.draftKind}">Open ${a.draftKind === "letter" ? "the fix list" : "the note to the developer"}</button>`;
     if (a.show && !(a.cites && a.cites.length)) h += `<div class="after"><span></span><button class="link" data-item="${a.show}">Review this item</button></div>`;
   }
   return h;
@@ -533,7 +533,7 @@ async function graceAsk(text) {
   bubble("u", esc(t)); $("q").value = "";
   if (isPhone()) show("grace");
   if (currentStep && !decisions[currentStep]) {
-    if (/^(raise|raise it|flag it|yes,? raise|raise this)\b/i.test(t)) return decide(currentStep, "raise");
+    if (/^(fix|fix it|fix this|raise|raise it|flag it|yes,? (fix|raise)|raise this)\b/i.test(t)) return decide(currentStep, "raise");
     if (/^(note|note it|note on file|file it|just note)\b/i.test(t)) return decide(currentStep, "note");
   }
   if (/^(approve|sign off)\s+(as\s+)?(?<n>[A-Za-z][A-Za-z .'-]{1,60})$/i.test(t) && !/^(approve|sign off) (it|this|now|the report)$/i.test(t)) return approveAs(t.replace(/^(approve|sign off)\s+(as\s+)?/i, ""));
@@ -574,7 +574,7 @@ function decide(key, call, quiet) {
   document.querySelectorAll("#chat [data-raiseall]").forEach((x) => x.parentElement.remove());
   renderProgress(); renderIssues(); renderSheet();
   if (!quiet && currentStep === key) { const next = walkStep(result, decisions); if (next.kind === "wrapup") next.exports = unlocked(); return graceSay(next); }
-  if (quiet) toast(`Item ${f.number}: ${call === "raise" ? "raise" : "note on file"}`);
+  if (quiet) toast(`Item ${f.number}: ${call === "raise" ? "on the fix list" : "note on file"}`);
 }
 
 function approveAs(name) {
@@ -585,20 +585,20 @@ function approveAs(name) {
   document.querySelectorAll("#chat .approve").forEach((x) => x.remove());
   renderProgress(); renderSheet();
   const p = progress(result, decisions);
-  graceSay({ kind: "approved", text: `Approved by ${name}. The letter, client note, memo, issues register and review pack are built from this exact report${p.decided ? ` and your ${p.decided} calls` : ""}, and they're ready to download. If anything changes, I'll lock them again until it's re-approved.`, exports: true });
+  graceSay({ kind: "approved", text: `Approved by ${name}. The fix list, note to the developer, memo, issues register and review pack are built from this exact report${p.decided ? ` and your ${p.decided} calls` : ""}, and they're ready to download. If anything changes, I'll lock them again until it's re-approved.`, exports: true });
   return true;
 }
 
 // ---------- exports ----------
 const WORD = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-const CALL = (k) => decisions[k] === "raise" ? "Raise with the developer's lawyer" : decisions[k] === "note" ? "Note on file only" : "Not decided";
+const CALL = (k) => decisions[k] === "raise" ? "Fix before the package goes out" : decisions[k] === "note" ? "Note on file only" : "Not decided";
 const draftApproval = () => ({ reviewer: "[awaiting sign-off]", ts: "(not yet approved)", reportHash: reportHash(result) });
 const EX = {
-  letter: { file: "Letter to developer's lawyer - Maple Ridge Towers.docx", text: () => requisitionLetter(result, approval, decisions), make: (t) => docx(t, "Letter to the developer's lawyer"), mime: WORD },
-  client: { file: "Note to client - Maple Ridge Towers.docx", text: () => clientNote(result, approval, decisions), make: (t) => docx(t, "Note to client"), mime: WORD },
+  letter: { file: "Fix list - Maple Ridge Towers.docx", text: () => requisitionLetter(result, approval, decisions), make: (t) => docx(t, "Fix list for the drafting team"), mime: WORD },
+  client: { file: "Note to developer - Maple Ridge Towers.docx", text: () => clientNote(result, approval, decisions), make: (t) => docx(t, "Note to the developer"), mime: WORD },
   memo: { file: "Review memo - Maple Ridge Towers.docx", text: () => unlocked() ? memo(result, approval, decisions) : "DRAFT FOR REVIEW: NOT YET APPROVED\n\n" + memo(result, draftApproval(), decisions), make: (t) => docx(t, "Review memo"), mime: WORD },
   register: { file: "Issues register - Maple Ridge Towers.xlsx", text: () => csv([["Item", "What disagrees", "Severity", "Lawyer's call", "Document", "Line", "Exact wording"], ...registerRows().map((r) => r.slice(0, 7))]), make: () => xlsx(registerSheets()), mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
-  pack: { text: () => "The full review pack opens your browser's print window: the items with their quotes, the letter, the client note and the activity record. Choose Save as PDF as the printer." },
+  pack: { text: () => "The full review pack opens your browser's print window: the items with their quotes, the fix list, the note to the developer and the activity record. Choose Save as PDF as the printer." },
 };
 function registerRows() { return byPriority(result.findings).flatMap((f) => f.sources.map((s) => [f.number, f.label, cap(f.severity), CALL(f.key), docName(s.docId), s.line, s.quote, s.display || "", f.why])); }
 function registerSheets() {
@@ -639,10 +639,10 @@ function download(kind) {
 }
 function buildPrint() {
   const p = progress(result, decisions);
-  $("print").innerHTML = `<h1>Maple Ridge Towers: disclosure package review</h1><p>Approved by ${esc(approval.reviewer)} on ${esc(approval.ts.slice(0, 16).replace("T", " "))} UTC. ${result.findings.length} items: ${p.raise} to raise with the developer's lawyer, ${p.note} noted on file. Report fingerprint ${esc(approval.reportHash)}. Fictional demonstration data.</p>
+  $("print").innerHTML = `<h1>Maple Ridge Towers: disclosure package review</h1><p>Approved by ${esc(approval.reviewer)} on ${esc(approval.ts.slice(0, 16).replace("T", " "))} UTC. ${result.findings.length} items: ${p.raise} to fix before the package goes out, ${p.note} noted on file. Report fingerprint ${esc(approval.reportHash)}. Fictional demonstration data.</p>
   <h2>Items</h2>${byPriority(result.findings).map((f) => `<div class="item"><b>${f.number}. ${esc(f.label)}</b> (${esc(f.severity)}). Lawyer's call: ${esc(CALL(f.key))}.${f.sources.map((s) => `<blockquote>${esc(docName(s.docId))}, line ${s.line}: “${esc(s.quote)}”</blockquote>`).join("")}<div>Why it matters: ${esc(f.why)}</div></div>`).join("")}
-  <h2 class="pb">Letter to the developer's lawyer</h2><pre>${esc(requisitionLetter(result, approval, decisions))}</pre>
-  <h2 class="pb">Note to the client</h2><pre>${esc(clientNote(result, approval, decisions))}</pre>
+  <h2 class="pb">Fix list for the drafting team</h2><pre>${esc(requisitionLetter(result, approval, decisions))}</pre>
+  <h2 class="pb">Note to the developer</h2><pre>${esc(clientNote(result, approval, decisions))}</pre>
   <h2 class="pb">Activity record</h2><p>${verifyAudit(log).ok ? "Record intact." : "Record altered."}</p><table><tr><th>#</th><th>Time</th><th>What happened</th><th>Fingerprint</th></tr>${log.map((e) => `<tr><td>${e.seq}</td><td>${esc(e.ts)}</td><td>${esc(LABEL[e.type] || e.type)}${e.data && e.data.reason ? `: ${esc(e.data.reason)}` : ""}</td><td>${esc(e.hash.slice(0, 24))}…</td></tr>`).join("")}</table>`;
 }
 
@@ -714,10 +714,10 @@ document.addEventListener("click", (e) => {
   if (ds.raiseall) {
     const left = byPriority(result.findings).filter((f) => !decisions[f.key]);
     left.forEach((f) => { decisions[f.key] = "raise"; });
-    log_("item.decided", { reason: `Raise with the developer's lawyer: ${left.length} items at once` });
+    log_("item.decided", { reason: `Fix before the package goes out: ${left.length} items at once` });
     document.querySelectorAll("#chat .decide").forEach((x) => { x.outerHTML = `<div class="after"><span>Your call: <b>${esc(DECISIONS.raise)}</b></span></div>`; });
     el.parentElement.remove();
-    bubble("u", esc(`Raise this and the other ${left.length - 1}`));
+    bubble("u", esc(`Fix this and the other ${left.length - 1}`));
     renderProgress(); renderIssues(); renderSheet();
     return graceSay(wrapUp(result, decisions));
   }
@@ -798,7 +798,7 @@ function ezCount(i, n) {
   const items = easyItems(), raised = items.filter((f) => decisions[f.key] === "raise").length;
   const pop = raised !== ezLetterSeen; ezLetterSeen = raised;
   const dots = items.map((f, k) => `<i class="${decisions[f.key] || ""}${k === i ? " now" : ""}" title="Problem ${k + 1}"></i>`).join("");
-  return `<div class="ez-count"><span>Problem ${i + 1} of ${n}</span><div class="ez-dots" aria-hidden="true">${dots}</div><span class="ez-chip${pop ? " pop" : ""}" title="Requests in the letter so far">In the letter: ${raised}</span></div>`;
+  return `<div class="ez-count"><span>Problem ${i + 1} of ${n}</span><div class="ez-dots" aria-hidden="true">${dots}</div><span class="ez-chip${pop ? " pop" : ""}" title="Items on the fix list so far">On the fix list: ${raised}</span></div>`;
 }
 const MINI = () => FACE.replace('class="face"', 'class="face" aria-hidden="true"');
 function ezReading() {
@@ -873,7 +873,7 @@ function screenWords() {
     return `Problem ${easyIdx + 1} of ${n}. ${f.label}. ${f.sources.map((s) => `The ${shortName(origTitle(s.docId))} says ${s.display || s.quote}.`).join(" ")} ${st.note || ""} Why it matters: ${f.why}`;
   }
   const p = progress(result, decisions);
-  return `All ${n} done. You asked the developer's lawyer to fix ${p.raise}, and noted ${p.note} on the file. ${unlocked() ? "Your documents are ready to download." : "Type your name to approve the letter."}`;
+  return `All ${n} done. You put ${p.raise} on the fix list, and noted ${p.note} on the file. ${unlocked() ? "Your documents are ready to download." : "Type your name to approve the fix list."}`;
 }
 const TTS = typeof window !== "undefined" && "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
 const CAN_READ = TTS || VOICE;
@@ -909,11 +909,11 @@ function renderEasy() {
     ezSrc = null;
     const anim = !ezWelcomed, after = (s) => (anim ? ` ez-in" style="animation-delay:${s}s` : "");
     h = `<div class="ez-face">${FACE}<div><b>Grace</b><br><span class="muted">An AI assistant, not a person</span></div></div>
-      <p class="muted">When someone buys a new condo, their lawyer checks that the developer's documents agree with each other. It is slow, careful reading. This is that check, done in seconds, with every finding shown in the documents' own words.</p>
+      <p class="muted">Before a developer hands a disclosure package to buyers, its lawyer checks that the documents agree with each other, because every buyer's lawyer will check the same thing. It is slow, careful reading. This is that check, done in seconds, with every finding shown in the documents' own words.</p>
       ${ezReading()}
       <h1 class="${after(2.3)}">I read the five documents in the Maple Ridge Towers disclosure package.</h1>
       <p class="lead${after(2.5)}">I found <b>${n} places where they don't agree with each other.</b></p>
-      <p class="${after(2.7)}">I'll show you each one, with the exact sentences side by side. You decide what to do about it. At the end I write the letter to the developer's lawyer for you to approve.</p>
+      <p class="${after(2.7)}">I'll show you each one, with the exact sentences side by side. You decide what to fix before buyers see it. At the end I write the fix list for your drafting team, for you to approve.</p>
       <p class="muted${after(2.7)}">About five minutes. Nothing to install, no sign-in. The documents are made up for this demonstration, and nothing you do here is sent anywhere.</p>
       <div class="ez-act${anim ? ` ez-in" style="animation-delay:2.9s` : ""}"><button class="ez-big ez-go" data-ez="next">Show me the first one</button>
       <button class="ez-big ez-alt" data-ez="trick">Or first, try to trick Grace<small>Change a number in a document and watch her catch it</small></button></div>
@@ -934,20 +934,20 @@ function renderEasy() {
       ${call ? `<div class="ez-done">You chose: <b>${esc(DECISIONS[call])}</b></div>` : ""}
       <p style="margin-top:4px">${easyIdx > 0 ? `<button class="ez-small" data-ez="back">Go back</button>` : `<button class="ez-small" data-ez="home">Back to the start</button>`}${call ? `<button class="ez-small" data-ez="skip">Keep my choice and go on</button>` : ""}${readBtn()}<button class="ez-small" data-ez="ask">Ask Grace about this</button></p>
       <div class="ez-act"><p>What would you like to do?</p>
-      <button class="ez-big ez-go" data-ez="raise">Ask the developer's lawyer to fix it<small>It goes in the letter</small></button>
+      <button class="ez-big ez-go" data-ez="raise">Fix it before buyers see it<small>It goes on the fix list</small></button>
       <button class="ez-big ez-alt" data-ez="note">Leave it, note it on the file</button></div>
       `;
   } else {
     const p = progress(result, decisions), ok = unlocked();
-    h = `<div class="ez-face"><svg class="ez-tick" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M14 27l8 8 16-17"/></svg><div><b style="font-size:1.25em">All ${n} done.</b><br><span class="muted">Grace wrote the letter from your choices.</span></div></div>
-      <p class="lead">You asked the developer's lawyer to fix <b>${p.raise}</b> and noted <b>${p.note}</b> on the file.</p>
+    h = `<div class="ez-face"><svg class="ez-tick" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M14 27l8 8 16-17"/></svg><div><b style="font-size:1.25em">All ${n} done.</b><br><span class="muted">Grace wrote the fix list from your choices.</span></div></div>
+      <p class="lead">You put <b>${p.raise}</b> on the fix list and noted <b>${p.note}</b> on the file.</p>
       ${p.left ? `<p class="ez-why">${p.left} still need your decision. <button class="ez-small" data-ez="first-open">Show me</button></p>` : ""}
-      <p>Here is the start of the letter I wrote from your choices:</p>
+      <p>Here is the start of the fix list I wrote for your drafting team:</p>
       <div class="ez-letter ez-in">${esc(requisitionLetter(result, approval, decisions).split("\n").slice(0, 40).join("\n"))}\n…</div>
       ${ok ? `<div class="ez-done ez-in">Approved by <b>${esc(approval.reviewer)}</b>. Your documents are ready.</div>
-        <button class="ez-big ez-go" data-ez="dl-letter">Download the letter<small>Word document</small></button>
+        <button class="ez-big ez-go" data-ez="dl-letter">Download the fix list<small>Word document</small></button>
         <button class="ez-big ez-alt" data-ez="dl-pack">Print everything, or save it as a PDF</button>
-        <button class="ez-big ez-alt" data-ez="dl-client">Download the note to the client<small>Word document</small></button>
+        <button class="ez-big ez-alt" data-ez="dl-client">Download the note to the developer<small>Word document</small></button>
         <button class="ez-big ez-alt" data-ez="dl-register">Download the list of problems<small>Excel spreadsheet</small></button>`
       : `<p><b>${approval ? "Something changed since it was approved. Please approve again." : "Type your name to approve it."}</b> Nothing can be downloaded until a lawyer approves.</p>
         <input type="text" id="ez-name" placeholder="Your name" aria-label="Your name" autocomplete="name">
@@ -963,7 +963,7 @@ function renderEasy() {
   if (readOn) readScreen();
 }
 const SHAREABLE = /^https?:$/.test(location.protocol) && MODE === "hosted";
-const SHARE_TEXT = "A five-minute demo: Grace checks a condo disclosure package, shows where the documents disagree, and writes the letter for a lawyer to approve. Fictional documents, nothing to install, no sign-in.";
+const SHARE_TEXT = "A five-minute demo: Grace checks a condo disclosure package, shows where the documents disagree before buyers see them, and writes the fix list for a lawyer to approve. Fictional documents, nothing to install, no sign-in.";
 async function shareLink() {
   const url = location.origin + "/";
   if (navigator.share) { try { await navigator.share({ title: "Grace: condo disclosure check (demo)", text: SHARE_TEXT, url }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
@@ -978,7 +978,7 @@ function easyDecide(call) {
   log_("item.decided", { reason: `${f.label}: ${DECISIONS[call]}` });
   renderProgress(); renderIssues(); renderSheet();
   const raised = easyItems().filter((x) => decisions[x.key] === "raise").length;
-  ezFlashMsg = call === "raise" ? `✓ Added to the letter as request ${raised}.` : "✓ Noted on the file.";
+  ezFlashMsg = call === "raise" ? `✓ Added to the fix list as item ${raised}.` : "✓ Noted on the file.";
   easyIdx++; renderEasy();
 }
 $("easy").addEventListener("click", (e) => {

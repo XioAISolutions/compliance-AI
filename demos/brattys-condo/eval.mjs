@@ -112,8 +112,12 @@ check(!verifyAudit(log).ok && verifyAudit(log).brokenAt === 2, "Changing an old 
   let step = walkStep(r, calls), seen = [];
   while (step.kind === "step") { seen.push(step.step.key); calls[step.step.key] = ["pet_limit", "min_lease_months", "storage_units"].includes(step.step.key) ? "note" : "raise"; step = walkStep(r, calls); }
   check(seen.length === r.findings.length && new Set(seen).size === seen.length && seen[0] === "rescission_days", `Walk-through visits each of the ${seen.length} items once, rescission first`);
-  check(step.kind === "wrapup" && /9 to raise/.test(step.text) && /3 to note/.test(step.text), "Wrap-up counts the lawyer's calls", step.text.slice(0, 80));
+  check(step.kind === "wrapup" && /9 to fix before the package goes out/.test(step.text) && /3 to note/.test(step.text), "Wrap-up counts the lawyer's calls", step.text.slice(0, 80));
   const lt = requisitionLetter(r, null, calls), cn = clientNote(r, null, calls);
+  check(/^To: Northgate Fictional Homes Inc\./m.test(cn) && /before the disclosure package goes to buyers/.test(cn) && !/your purchase/i.test(cn), "Client note is addressed to the developer");
+  const fl = ask("draft the fix list for the drafting team", st);
+  check(fl.kind === "letter" && /Drafting team/.test(fl.letter) && /before the disclosure package is delivered/.test(fl.letter) && !/We act for a purchaser/.test(fl.letter), "Fix list is written for the developer's drafting team, not a purchaser");
+  check(/To correct: confirm the right figure/.test(fl.letter) && /To correct: bring every document in line with the statute/.test(fl.letter), "Fix list says what to correct on each item");
   check(!/Pet limit/.test(lt) && /Total deposits/.test(lt) && (lt.match(/^\d+\. /gm) || []).length === 9, "Letter carries only the items marked to raise");
   check(!/pets you can keep/.test(cn) && /monthly condo fee/.test(cn) && /^DRAFT/.test(cn), "Client note is plain language and follows the calls");
   check(progress(r, calls).left === 0, "Nothing left after the walk-through");

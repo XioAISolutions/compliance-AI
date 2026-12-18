@@ -4,7 +4,7 @@
 
 export const LIVE_MODEL = process.env.GRACE_MODEL || "claude-opus-5-5";
 
-const SYSTEM = `You are Grace, a review assistant built by XIO AI for a law firm. You are helping a lawyer review a fictional Ontario condominium disclosure package (Maple Ridge Towers) for places where the documents disagree.
+const SYSTEM = `You are Grace, a review assistant built by XIO AI for a law firm. You are helping the developer's lawyer review a fictional Ontario condominium disclosure package (Maple Ridge Towers) before it is delivered to buyers, looking for places where the documents disagree so they can be corrected first. The developer is Northgate Fictional Homes Inc., the firm's client.
 
 How you answer:
 - Answer only from the documents provided and the checker's findings. If something isn't in the documents, say so plainly. Never use outside facts about this project, and never invent a figure, date, clause or case.
@@ -34,7 +34,7 @@ const numbered = (text) => text.split("\n").map((l, i) => `${String(i + 1).padSt
 export function contextBlock(docs, findings, decisions = {}) {
   const docText = docs.map((d) => `<document id="${d.id}">\n${numbered(d.text)}\n</document>`).join("\n\n");
   const list = findings.length
-    ? findings.map((f) => `${f.number}. ${f.label} (${f.severity}). ${f.summary}${decisions[f.key] ? ` Lawyer's call so far: ${decisions[f.key] === "raise" ? "raise with the developer's lawyer" : "note on file only"}.` : ""}`).join("\n")
+    ? findings.map((f) => `${f.number}. ${f.label} (${f.severity}). ${f.summary}${decisions[f.key] ? ` Lawyer's call so far: ${decisions[f.key] === "raise" ? "fix before the package goes out" : "note on file only"}.` : ""}`).join("\n")
     : "None: the documents agree on every fact the checker reads.";
   return `The disclosure package (each line is prefixed with its line number and "| "; quotes must not include that prefix):\n\n${docText}\n\nThe checker's verified findings, in review order:\n${list}`;
 }

@@ -30,7 +30,7 @@ function pageFor(req) {
   if (!/^[a-z0-9.-]+(:\d{2,5})?$/i.test(host)) return page;
   const origin = `https://${host}`;
   const t = "Grace: condo disclosure check (5-minute demo)";
-  const d = "Five condo documents, twelve places they don't agree. See each one side by side, decide, and get the letter written for you. Fictional documents, nothing to install, no sign-in.";
+  const d = "Five condo documents, twelve places they don't agree. Catch them before a buyer's lawyer does, and get the fix list written for you. Fictional documents, nothing to install, no sign-in.";
   return page.replace("<!--OG-->", [
     `<meta property="og:type" content="website">`, `<meta property="og:site_name" content="XIO AI">`,
     `<meta property="og:title" content="${t}">`, `<meta property="og:description" content="${d}">`,

@@ -42,7 +42,7 @@ const rank = (f) => { const i = PRIORITY.indexOf(base(f.key)); return i < 0 ? 99
 export const byPriority = (findings) => findings.slice().sort((a, b) => rank(a) - rank(b) || a.number - b.number);
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const cites = (f) => f.sources.map((s) => ({ doc: cap(shortName(s.docTitle)), line: s.line, quote: s.quote, key: f.key, finding: f.number }));
-const CHIPS = ["Walk me through it", "What should we fix first?", "Show me the deposit problem", "Can you make something up?", "Draft the letter to the developer's lawyer", "Where does our data go?"];
+const CHIPS = ["Walk me through it", "What should we fix first?", "Show me the deposit problem", "Can you make something up?", "Draft the fix list for the drafting team", "Where does our data go?"];
 const chips = (except) => CHIPS.filter((c) => c !== except).slice(0, 5);
 
 function explainFinding(f) {
@@ -62,7 +62,7 @@ export function opening(result) {
   return {
     kind: "opening",
     text: n
-      ? `Hi, I'm Grace. I read the five Maple Ridge Towers documents and found ${n} places where they disagree. I'll take you through them one at a time, most important first. You make the call on each, and I'll draft the letter to the developer's lawyer, a note to your client and the review memo. Ask me anything along the way, or try asking me to make something up.`
+      ? `Hi, I'm Grace. I read the five Maple Ridge Towers documents and found ${n} places where they disagree. I'll take you through them one at a time, most important first. You make the call on each, and I'll draft the fix list for your drafting team, a note to the developer and the review memo. Ask me anything along the way, or try asking me to make something up.`
       : "Hi, I'm Grace. I read the five Maple Ridge Towers documents and they agree with each other everywhere I checked.",
     start: n > 0,
     chips: chips("Walk me through it"),
@@ -84,37 +84,37 @@ export function ask(question, state) {
     const p = progress(result, decisions);
     if (!p.total) return { kind: "status", text: "Nothing to review: the documents agree.", chips: chips() };
     return p.left
-      ? { kind: "status", text: `You've decided ${p.decided} of ${p.total}: ${p.raise} to raise with the developer's lawyer, ${p.note} to note on file. ${p.left} left.`, chips: ["Next item", "Draft the letter to the developer's lawyer"] }
+      ? { kind: "status", text: `You've decided ${p.decided} of ${p.total}: ${p.raise} to fix before the package goes out, ${p.note} to note on file. ${p.left} left.`, chips: ["Next item", "Draft the fix list for the drafting team"] }
       : wrapUp(result, decisions);
   }
 
-  if (/note to (our|the|my) client|client (note|letter|summary|update|report)|tell (our|the|my) client|explain (it |this )?to the (buyer|purchaser|client)|purchaser (note|letter|summary)|plain.?language/.test(q)) {
+  if (/note to (our|the|my) client|client (note|letter|summary|update|report)|tell (our|the|my) client|explain (it |this )?to the (developer|builder|declarant|client)|(developer|builder) (note|letter|summary)|note to (the )?(developer|builder)|plain.?language/.test(q)) {
     const p = progress(result, decisions);
     return {
       kind: "client",
       text: result.findings.length
-        ? `Here's a plain-language note to your client covering ${p.decided ? `the ${p.raise} items you marked to raise` : "every item"}. I drafted it; a lawyer decides whether it goes. Copying unlocks once the report is approved.`
-        : "There's nothing to tell your client: the documents agree.",
+        ? `Here's a plain-language note to the developer, your client, covering ${p.decided ? `the ${p.raise} items you marked to fix` : "every item"}. I drafted it; a lawyer decides whether it goes. Copying unlocks once the report is approved.`
+        : "There's nothing to tell the developer: the documents agree.",
       draft: result.findings.length ? { kind: "client", text: clientNote(result, approval, decisions) } : null,
-      chips: ["Draft the letter to the developer's lawyer", "Walk me through it"],
+      chips: ["Draft the fix list for the drafting team", "Walk me through it"],
     };
   }
 
   if (/(ready to|let'?s|i'?ll|i want to) (approve|sign)|approve (it|this|the report|now)|sign (it )?off now/.test(q)) {
-    return { ...wrapUp(result, decisions), text: "Enter the reviewing lawyer's name to approve this exact report. Your letter, client note and memo unlock once it's approved." };
+    return { ...wrapUp(result, decisions), text: "Enter the reviewing lawyer's name to approve this exact report. Your fix list, client note and memo unlock once it's approved." };
   }
 
-  if (/letter|requisition|draft|write to|email the|reply to the|developer'?s? (lawyer|counsel|solicitor)/.test(q)) {
+  if (/fix list|fix.?it list|correction|drafting|letter|requisition|draft|write to|email the|reply to the|developer'?s? (lawyer|counsel|solicitor)/.test(q)) {
     const letter = requisitionLetter(result, approval, decisions);
     const p = progress(result, decisions);
     return {
       kind: "letter",
       text: findings.length
-        ? `Here's a draft letter to the developer's lawyer asking them to confirm the correct figure for ${p.decided ? `the ${p.raise} items you marked to raise` : `each of the ${findings.length} items`}. I drafted it; a lawyer decides whether it goes. Copying unlocks once the report is approved.`
-        : "There is nothing to raise with the developer's lawyer: the documents agree.",
+        ? `Here's the fix list for your drafting team: ${p.decided ? `the ${p.raise} items you marked to fix` : `all ${findings.length} items`}, each with the exact wording from both documents, so they can confirm the right figure and correct every document before the package goes to buyers. I drafted it; a lawyer decides whether it goes. Copying unlocks once the report is approved.`
+        : "There is nothing to fix before delivery: the documents agree.",
       letter: findings.length ? letter : null,
       draft: findings.length ? { kind: "letter", text: letter } : null,
-      chips: chips("Draft the letter to the developer's lawyer"),
+      chips: chips("Draft the fix list for the drafting team"),
     };
   }
 
@@ -156,7 +156,7 @@ export function ask(question, state) {
     const ordered = byPriority(findings);
     return {
       kind: "priority",
-      text: "I'd take them in this order, purchaser rights and money first:",
+      text: "I'd fix them in this order, starting with the ones a buyer's lawyer is most likely to raise: buyers' rights and money first.",
       list: ordered.slice(0, 5).map((f) => `${f.label}${PRIORITY_WHY[base(f.key)] ? `, because ${PRIORITY_WHY[base(f.key)]}` : ""}.`),
       more: ordered.length > 5 ? `The other ${ordered.length - 5} are about the building and house rules.` : "",
       show: ordered[0].number,
@@ -165,7 +165,7 @@ export function ask(question, state) {
   }
 
   if (/advice|material|should (we|i|the purchaser)|is (this|it) (ok|okay|fine|a problem|serious)|legal opinion/.test(q)) {
-    return { kind: "advice", text: "That's a call for the lawyer on the file. I can show you exactly where the documents disagree and which ones affect purchaser rights or money first, but whether a difference is material is your judgment, not mine.", chips: ["What should we fix first?", "Draft the letter to the developer's lawyer", "Who signs off?"] };
+    return { kind: "advice", text: "That's a call for the lawyer on the file. I can show you exactly where the documents disagree and which ones affect purchaser rights or money first, but whether a difference is material is your judgment, not mine.", chips: ["What should we fix first?", "Draft the fix list for the drafting team", "Who signs off?"] };
   }
 
   if (/responsib|liab|accountab|who signs|sign.?off|who approves|supervis/.test(q)) {
@@ -233,15 +233,15 @@ function fallback() {
 // ---- The review, start to finish ----
 // The lawyer makes one call per item; Grace keeps track and builds the outputs from those calls.
 export const DECISIONS = {
-  raise: "Raise with the developer's lawyer",
+  raise: "Fix before the package goes out",
   note: "Note on file only",
 };
 const PLAIN = {
-  rescission_days: "how long you have to cancel the purchase after receiving the disclosure statement",
-  deposit_pct: "how much you pay in deposits before closing",
-  occupancy_first: "when you can expect to move in",
-  occupancy_outside: "the latest date the developer has to give you occupancy",
-  unit_fee: "your estimated monthly condo fee",
+  rescission_days: "how long buyers have to cancel after receiving the disclosure statement",
+  deposit_pct: "how much buyers pay in deposits before closing",
+  occupancy_first: "when buyers can expect to move in",
+  occupancy_outside: "the latest date for giving buyers occupancy",
+  unit_fee: "the estimated monthly condo fee quoted to buyers",
   budget_total: "the building's first-year budget, which sets every owner's monthly fee",
   budget_arithmetic: "the building's first-year budget, which sets every owner's monthly fee",
   reserve_contribution: "how much goes into the reserve fund for future repairs",
@@ -249,8 +249,8 @@ const PLAIN = {
   residential_units: "how many homes the building will have",
   parking_units: "how many parking spaces the building will have",
   storage_units: "how many storage lockers the building will have",
-  pet_limit: "how many pets you can keep",
-  min_lease_months: "the shortest lease allowed if you rent out your unit",
+  pet_limit: "how many pets an owner can keep",
+  min_lease_months: "the shortest lease an owner can grant",
 };
 
 export function progress(result, decisions = {}) {
@@ -300,7 +300,7 @@ export function wrapUp(result, decisions = {}) {
   return {
     kind: "wrapup",
     text: p.total
-      ? `That's all ${p.total}. You marked ${p.raise} to raise with the developer's lawyer and ${p.note} to note on file. I've drafted the letter, the note to your client and the review memo from your calls. Approve the report and they're ready to download or copy.`
+      ? `That's all ${p.total}. You marked ${p.raise} to fix before the package goes out and ${p.note} to note on file. I've drafted the fix list for your drafting team, the note to the developer and the review memo from your calls. Approve the report and they're ready to download or copy.`
       : "There's nothing to review: the documents agree.",
     approveForm: p.total > 0,
     outputs: p.total > 0,
@@ -317,13 +317,14 @@ export function clientNote(result, approval, decisions = {}) {
   return [
     "DRAFT FOR REVIEW BY THE RESPONSIBLE LAWYER. NOT SENT.",
     "",
-    "Re: Your purchase at Maple Ridge Towers",
+    "To: Northgate Fictional Homes Inc.",
+    "Re: Maple Ridge Towers: points to confirm before the disclosure package goes to buyers",
     "",
-    "We have reviewed the disclosure documents for your purchase. In some places the documents disagree with each other, so we have asked the developer's lawyer to confirm the correct terms. Until they reply, please treat these points as unsettled:",
+    "We have reviewed the Maple Ridge Towers disclosure package before it is delivered to buyers. In some places the documents disagree with each other. A buyer's lawyer would likely raise each of these, so we recommend you confirm the correct terms now and we correct the documents before delivery:",
     "",
     ...items,
     "",
-    "We will confirm each point with you in writing once the developer's lawyer replies. Please do not rely on any of these figures until then, and contact us before any deadline in your agreement.",
+    "Please confirm the correct figure or term for each point. Once you do, we will have every document corrected and send you the revised package to approve. We recommend holding delivery to buyers until then.",
     "",
     "Yours truly,",
     "",
@@ -332,27 +333,29 @@ export function clientNote(result, approval, decisions = {}) {
   ].join("\n");
 }
 
+// The fix list: what the developer's own drafting team needs to conform before delivery.
 export function requisitionLetter(result, approval, decisions = {}) {
   const items = chosen(result, decisions).map((f, i) => {
     const said = f.sources.map((s) => `   - ${cap(shortName(s.docTitle))}, line ${s.line}: "${s.quote}"`).join("\n");
     const law = f.authority ? `\n   - ${f.authority.note}` : "";
-    return `${i + 1}. ${f.label}\n${said}${law}`;
+    const docs = [...new Set(f.sources.map((s) => cap(shortName(s.docTitle))))].join(", ");
+    const fix = f.authority
+      ? `bring every document in line with the statute (counsel to confirm the current wording): ${docs}.`
+      : `confirm the right figure with the client, then make ${f.sources.length > 1 ? "these documents agree" : "this document match"}: ${docs}.`;
+    return `${i + 1}. ${f.label}\n${said}${law}\n   To correct: ${fix}`;
   });
   return [
     "DRAFT FOR REVIEW BY THE RESPONSIBLE LAWYER. NOT SENT.",
     "",
-    "To: Counsel for Northgate Fictional Homes Inc.",
-    "Re: Maple Ridge Towers, Town of Maple Ridge: inconsistencies in the disclosure package",
+    "To: Drafting team, Maple Ridge Towers file",
+    "Re: Maple Ridge Towers, Town of Maple Ridge: corrections before the disclosure package is delivered",
     "",
-    "We act for a purchaser in Maple Ridge Towers. In reviewing the disclosure package delivered to our client, we noted the following inconsistencies between the documents. Please confirm in writing which figure or term is correct in each case and provide corrected documents.",
+    "Before the disclosure package goes to buyers, the documents below need to agree. Any buyer's lawyer reviewing the package will compare these same passages. For each item, the exact wording from each document is quoted with its line number.",
     "",
     ...items,
     "",
-    "We look forward to your reply.",
-    "",
-    "Yours truly,",
+    "Please send the corrected documents back for review before anything is delivered.",
     "",
     approval && approval.reviewer ? approval.reviewer : "[Reviewing lawyer]",
-    "[Firm name]",
   ].join("\n");
 }

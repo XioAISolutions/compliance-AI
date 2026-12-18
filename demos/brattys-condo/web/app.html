@@ -177,14 +177,16 @@
   @keyframes ezShake { 0%,100% { transform:none } 20% { transform:translateX(-6px) } 40% { transform:translateX(6px) } 60% { transform:translateX(-4px) } 80% { transform:translateX(4px) } }
   .ez-in { animation:ezIn .5s ease both }
   .ez-doc .dq mark { background:linear-gradient(var(--hl), var(--hl)) no-repeat 0 0 / 100% 100%; animation:ezMark .8s .55s ease both }
-  .ez-read { margin:14px 0 18px; display:grid; gap:8px }
-  .ez-read .rd { display:flex; align-items:center; gap:12px; background:#fff; border:1px solid var(--line); border-radius:10px; padding:9px 14px; font-size:.82em; animation:ezIn .4s ease both }
+  .ez-read { margin:12px 0 10px; display:grid; gap:6px; grid-template-columns:1fr 1fr }
+  .ez-read .rd:last-child { grid-column:1 / -1 }
+  .ez-read .rd { display:flex; align-items:center; gap:8px; background:#fff; border:1px solid var(--line); border-radius:10px; padding:7px 10px; font-size:.72em; line-height:1.25; animation:ezIn .4s ease both }
   .ez-read .rd b { flex:1; font-weight:600 }
-  .ez-read .pg { width:22px; height:28px; border:2px solid #7d8aa3; border-radius:3px; position:relative; flex:none; overflow:hidden; background:#fff }
+  .ez-read .pg { width:16px; height:21px; border:2px solid #7d8aa3; border-radius:3px; position:relative; flex:none; overflow:hidden; background:#fff }
   .ez-read .pg::after { content:""; position:absolute; left:0; top:0; height:100%; background:rgba(10,116,112,.25); width:100%; animation:ezScan .55s linear both; animation-delay:inherit }
   .ez-read .ck { color:var(--ok); font-weight:700; animation:ezShow .2s ease both }
-  .ez-read .lc { color:#4a5263; font-size:.9em; white-space:nowrap }
-  .ez-dots { display:flex; gap:5px; flex-wrap:wrap; flex:1 }
+  .ez-read .lc { display:none }
+  .ez-count { flex-wrap:wrap; justify-content:space-between; row-gap:8px }
+  .ez-dots { display:flex; gap:6px; flex-wrap:nowrap; order:3; flex-basis:100% }
   .ez-dots i { width:14px; height:14px; border-radius:50%; background:#dfe3ea; display:block }
   .ez-dots i.raise { background:var(--accent) } .ez-dots i.note { background:#8a93a5 } .ez-dots i.now { box-shadow:0 0 0 3px #fff, 0 0 0 5px var(--accent) }
   .ez-chip { background:#fff; border:2px solid var(--accent); color:var(--accent); border-radius:999px; padding:3px 12px; font-weight:700; font-size:.85em; white-space:nowrap; display:inline-block }
@@ -731,7 +733,7 @@ function ezReading() {
   const anim = !ezWelcomed;
   const rows = docs.map((d, i) => {
     const delay = anim ? `${(i * 0.35).toFixed(2)}s` : "0s";
-    return `<div class="rd" style="animation-delay:${delay}"><span class="pg" style="animation-delay:${delay}"></span><b>${esc(docName(d.id))}</b><span class="lc">${d.text.split("\n").length} lines</span><span class="ck" style="animation-delay:${anim ? (i * 0.35 + 0.55).toFixed(2) : 0}s">✓ read</span></div>`;
+    return `<div class="rd" style="animation-delay:${delay}"><span class="pg" style="animation-delay:${delay}"></span><b>${esc(docName(d.id))}</b><span class="lc">${d.text.split("\n").length} lines</span><span class="ck" style="animation-delay:${anim ? (i * 0.35 + 0.55).toFixed(2) : 0}s" aria-label="read">✓</span></div>`;
   }).join("");
   return `<div class="ez-read" aria-label="The five documents Grace read">${rows}</div><p class="muted${anim ? ` ez-in" style="animation-delay:2.1s` : ""}">The check itself took ${result.ms < 1 ? "under a thousandth of a second" : `${(result.ms / 1000).toFixed(3)} seconds`}. I slowed it down here so you can watch.</p>`;
 }
@@ -771,9 +773,9 @@ function renderTrick() {
   if (t.caught && t.caught.length) {
     const f = t.caught[0];
     return `<div class="ez-caught"><div class="ez-face">${FACE}<h2 style="margin:0">Caught it.</h2></div>
-      <div class="ez-say">${MINI()}<p>You changed the ${esc(shortName(origTitle(tg.docId)))} to say <b>${esc(t.tried)}</b>. I read all five documents again and the ${esc(tg.other)} still says <b>${esc(tg.num)}</b>, so I flagged it. It took me ${result.ms < 1 ? "under a thousandth of a second" : `${(result.ms / 1000).toFixed(3)} seconds`}.</p></div>
+      <div class="ez-say"><p>You changed the ${esc(shortName(origTitle(tg.docId)))} to say <b>${esc(t.tried)}</b>. I read all five documents again and the ${esc(tg.other)} still says <b>${esc(tg.num)}</b>, so I flagged it. It took me ${result.ms < 1 ? "under a thousandth of a second" : `${(result.ms / 1000).toFixed(3)} seconds`}.</p></div>
       ${f.sources.map((s, k) => `<div class="ez-doc ez-in" style="animation-delay:${0.15 + k * 0.15}s"><div class="dn">${esc(docName(s.docId))}</div><div class="dv">${esc(s.display || "See the wording")}</div><div class="dq">“${highlight(s.quote, f.key)}”</div></div>`).join("")}
-      <p class="muted">This is the same check that found the other ${result.findings.length - 1}. It compares every figure and date across the package, so it doesn't get tired on page 40.</p></div>
+      <p class="muted">This is the same check that found the ${result.findings.length - t.caught.length} problems at the start. It compares every figure and date across the package, so it doesn't get tired on page 40.</p></div>
       <div class="ez-act">
       <button class="ez-big ez-go" data-ez="trick-done">Put it back and carry on</button>
       <button class="ez-big ez-alt" data-ez="trick-again">Try another number</button></div>`;
@@ -833,7 +835,7 @@ function renderEasy() {
       <p class="lead${after(2.5)}">I found <b>${n} places where they don't agree with each other.</b></p>
       <p class="${after(2.7)}">I'll show you each one, with the exact sentences side by side. You decide what to do about it. At the end I write the letter to the developer's lawyer for you to approve.</p>
       <p class="muted${after(2.7)}">About five minutes. Nothing to install, no sign-in. The documents are made up for this demonstration, and nothing you do here is sent anywhere.</p>
-      <div class="${after(2.9)}"><button class="ez-big ez-go" data-ez="next">Show me the first one</button>
+      <div class="ez-act${anim ? ` ez-in" style="animation-delay:2.9s` : ""}"><button class="ez-big ez-go" data-ez="next">Show me the first one</button>
       <button class="ez-big ez-alt" data-ez="trick">Or first, try to trick Grace<small>Change a number in a document and watch her catch it</small></button></div>
       <p style="margin-top:22px"><button class="ez-small" data-ez="big">${document.body.classList.contains("big") ? "Smaller text" : "Larger text"}</button>${readBtn()}${SHAREABLE ? `<button class="ez-small" data-ez="share">Send this to a colleague</button>` : ""}</p>
       <p class="muted" id="ez-share-box"></p>

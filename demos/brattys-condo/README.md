@@ -54,6 +54,15 @@ switch makes everything bigger. "Full view" in the header (or `?full` on the lin
 with Grace's chat, the documents, own-file checking and the activity record; both views share the
 same calls and sign-off.
 
+
+### What makes it feel alive (simple view)
+
+- Grace visibly reads the five documents on the first screen, then says how long the real check took (a few hundredths of a second) and that the reading was slowed down to watch.
+- Each problem shows two cards side by side, with the words that disagree lighting up, Grace's own plain-language note beside her face, twelve progress dots and an "In the letter" counter that bumps each time a request is added.
+- **Try to trick Grace:** change the number in a sentence the documents agree on, and Grace re-reads all five documents and flags it. Putting it back restores the identical report, so an earlier sign-off still matches. Every attempt is in the activity record.
+- **Read it to me:** Grace reads each screen aloud with the device's own voice (no key needed), or with the ElevenLabs voice when that key is set.
+- Phones set to reduce motion get the same screens with no animation.
+
 ## Sharing a link (hosted)
 
 `node hosted.mjs` (the `start` script) serves the page on `0.0.0.0:$PORT` for a host such as Railway.

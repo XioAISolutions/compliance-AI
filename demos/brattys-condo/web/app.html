@@ -166,6 +166,43 @@
   .ez-done { background:var(--okbg); border-radius:12px; padding:14px 18px; margin:14px 0 }
   .ez input[type=text] { width:100%; font-size:1.05em; padding:16px; border:2px solid #9aa3b5; border-radius:12px; margin-top:8px; background:#fff }
   .ez-letter { white-space:pre-wrap; background:#fff; border:2px solid var(--line); border-radius:12px; padding:16px; font:.82em/1.55 Georgia, serif; max-height:340px; overflow:auto; margin:10px 0 }
+  /* ---------- lively bits: motion only where it helps, and none when the phone asks for less ---------- */
+  @keyframes ezIn { from { opacity:0; transform:translateY(12px) } to { opacity:1; transform:none } }
+  @keyframes ezMark { from { background-size:0% 100% } to { background-size:100% 100% } }
+  @keyframes ezPop { 0% { transform:scale(1) } 35% { transform:scale(1.22) } 100% { transform:scale(1) } }
+  @keyframes ezScan { from { width:0 } to { width:100% } }
+  @keyframes ezShow { from { opacity:0 } to { opacity:1 } }
+  @keyframes ezFlash { 0% { opacity:0; transform:translateY(-6px) } 12%, 78% { opacity:1; transform:none } 100% { opacity:0 } }
+  @keyframes ezDraw { to { stroke-dashoffset:0 } }
+  @keyframes ezShake { 0%,100% { transform:none } 20% { transform:translateX(-6px) } 40% { transform:translateX(6px) } 60% { transform:translateX(-4px) } 80% { transform:translateX(4px) } }
+  .ez-in { animation:ezIn .5s ease both }
+  .ez-doc .dq mark { background:linear-gradient(var(--hl), var(--hl)) no-repeat 0 0 / 100% 100%; animation:ezMark .8s .55s ease both }
+  .ez-read { margin:14px 0 18px; display:grid; gap:8px }
+  .ez-read .rd { display:flex; align-items:center; gap:12px; background:#fff; border:1px solid var(--line); border-radius:10px; padding:9px 14px; font-size:.82em; animation:ezIn .4s ease both }
+  .ez-read .rd b { flex:1; font-weight:600 }
+  .ez-read .pg { width:22px; height:28px; border:2px solid #7d8aa3; border-radius:3px; position:relative; flex:none; overflow:hidden; background:#fff }
+  .ez-read .pg::after { content:""; position:absolute; left:0; top:0; height:100%; background:rgba(10,116,112,.25); width:100%; animation:ezScan .55s linear both; animation-delay:inherit }
+  .ez-read .ck { color:var(--ok); font-weight:700; animation:ezShow .2s ease both }
+  .ez-read .lc { color:#4a5263; font-size:.9em; white-space:nowrap }
+  .ez-dots { display:flex; gap:5px; flex-wrap:wrap; flex:1 }
+  .ez-dots i { width:14px; height:14px; border-radius:50%; background:#dfe3ea; display:block }
+  .ez-dots i.raise { background:var(--accent) } .ez-dots i.note { background:#8a93a5 } .ez-dots i.now { box-shadow:0 0 0 3px #fff, 0 0 0 5px var(--accent) }
+  .ez-chip { background:#fff; border:2px solid var(--accent); color:var(--accent); border-radius:999px; padding:3px 12px; font-weight:700; font-size:.85em; white-space:nowrap; display:inline-block }
+  .ez-chip.pop { animation:ezPop .6s ease }
+  .ez-flash { background:var(--okbg); color:var(--ok); border-radius:10px; padding:8px 14px; font-weight:700; margin:4px 0 8px; animation:ezFlash 2.6s ease both }
+  .ez-say { display:flex; gap:12px; align-items:flex-start; margin:14px 0 }
+  .ez-say .face, .ez-say .face img { width:44px; height:44px; flex:none } .ez-say .face b { display:none }
+  .ez-say p { margin:0; background:#fff; border:2px solid #cfe7e5; border-radius:4px 14px 14px 14px; padding:10px 14px }
+  .ez-trick-in { font:700 1.2em Georgia, serif; width:4.2em; text-align:center; padding:4px 6px; border:3px solid var(--accent); border-radius:8px; color:var(--navy); background:#fffbe8 }
+  .ez-caught { animation:ezIn .5s ease both } .ez-caught h2 { color:var(--high) }
+  .ez-shake { animation:ezShake .5s ease }
+  .ez-tick { width:64px; height:64px; flex:none } .ez-tick circle { fill:var(--okbg); stroke:var(--ok); stroke-width:3 }
+  .ez-tick path { fill:none; stroke:var(--ok); stroke-width:5; stroke-linecap:round; stroke-linejoin:round; stroke-dasharray:48; stroke-dashoffset:48; animation:ezDraw .6s .2s ease forwards }
+  .ez-big { transition:transform .08s ease } .ez-big:active { transform:scale(.98) }
+  @media (prefers-reduced-motion: reduce) {
+    #easy *, #easy *::after { animation:none !important; transition:none !important }
+    .ez-tick path { stroke-dashoffset:0 } .ez-flash { opacity:1 }
+  }
   .ez-mode { background:none; border:1px solid rgba(255,255,255,.55); color:#fff; border-radius:8px; padding:8px 12px; font-size:14px; cursor:pointer; white-space:nowrap }
   @media (max-width:820px) { .ez { padding:20px 16px 50px } #easy { font-size:19px } body.big #easy { font-size:22px } }
 </style>
@@ -681,45 +718,151 @@ function setMode(easy) {
   $("mode-btn").textContent = easy ? "Full view" : "Simple view";
   if (easy) renderEasy();
 }
-function ezCount(i, n) { return `<div class="ez-count"><span>Problem ${i + 1} of ${n}</span><div class="bar"><i style="width:${(Object.keys(decisions).length / n) * 100}%"></i></div></div>`; }
+let ezLetterSeen = 0, ezFlashMsg = "", ezWelcomed = false, ezTrick = null, readOn = false;
+function ezCount(i, n) {
+  const items = easyItems(), raised = items.filter((f) => decisions[f.key] === "raise").length;
+  const pop = raised !== ezLetterSeen; ezLetterSeen = raised;
+  const dots = items.map((f, k) => `<i class="${decisions[f.key] || ""}${k === i ? " now" : ""}" title="Problem ${k + 1}"></i>`).join("");
+  return `<div class="ez-count"><span>Problem ${i + 1} of ${n}</span><div class="ez-dots" aria-hidden="true">${dots}</div><span class="ez-chip${pop ? " pop" : ""}" title="Requests in the letter so far">In the letter: ${raised}</span></div>`;
+}
+const MINI = () => FACE.replace('class="face"', 'class="face" aria-hidden="true"');
+function ezReading() {
+  // Grace "reads" the package on screen. The real check took result.ms; this only slows it down to watch.
+  const anim = !ezWelcomed;
+  const rows = docs.map((d, i) => {
+    const delay = anim ? `${(i * 0.35).toFixed(2)}s` : "0s";
+    return `<div class="rd" style="animation-delay:${delay}"><span class="pg" style="animation-delay:${delay}"></span><b>${esc(docName(d.id))}</b><span class="lc">${d.text.split("\n").length} lines</span><span class="ck" style="animation-delay:${anim ? (i * 0.35 + 0.55).toFixed(2) : 0}s">✓ read</span></div>`;
+  }).join("");
+  return `<div class="ez-read" aria-label="The five documents Grace read">${rows}</div><p class="muted${anim ? ` ez-in" style="animation-delay:2.1s` : ""}">The check itself took ${result.ms < 1 ? "under a thousandth of a second" : `${(result.ms / 1000).toFixed(3)} seconds`}. I slowed it down here so you can watch.</p>`;
+}
+function ezTrickTarget() {
+  const pass = result.passed.find((x) => /^Visitor parking/i.test(x.label)) || result.passed.find((x) => / match: /.test(x.label) && /\d/.test(x.quote));
+  if (!pass) return null;
+  const m = /\d[\d,]*/.exec(pass.quote); if (!m) return null;
+  const mine = shortName(origTitle(pass.docId));
+  const others = ((pass.detail.match(/Same in the (.+)\./) || [])[1] || "").split(/ and the /).filter((x) => x && x !== mine);
+  const other = others.length ? others.join(" and the ") : "other documents";
+  return { docId: pass.docId, quote: pass.quote, before: pass.quote.slice(0, m.index), num: m[0], after: pass.quote.slice(m.index + m[0].length), other };
+}
+function trickRestore() {
+  if (!ezTrick || !ezTrick.original) { ezTrick = null; return; }
+  const docId = ezTrick.target.docId, original = ezTrick.original;
+  docs = docs.map((d) => (d.id === docId ? { ...d, text: original } : d));
+  run("put back after the trick test");
+  ezTrick = null;
+}
+function trickCheck() {
+  const t = ezTrick, inp = $("ez-trick"), val = (inp.value || "").trim();
+  if (!/^\d{1,5}$/.test(val)) { t.msg = "Please type a number, then press the button."; return renderEasy(); }
+  t.tried = val;
+  if (!t.original) t.original = docs.find((d) => d.id === t.target.docId).text;
+  const before = result.findings;
+  const base = t.original;
+  const changed = base.replace(t.target.quote, t.target.before + val + t.target.after);
+  docs = docs.map((d) => (d.id === t.target.docId ? { ...d, text: changed } : d));
+  log_("document.edited", { reason: `Trick test: changed ${t.target.num} to ${val} in the ${shortName(origTitle(t.target.docId))}` });
+  run("trick test");
+  t.caught = result.findings.filter((g) => !before.some((f) => f.key === g.key));
+  t.msg = "";
+  renderEasy();
+}
+function renderTrick() {
+  const t = ezTrick, tg = t.target, dn = docName(tg.docId);
+  if (t.caught && t.caught.length) {
+    const f = t.caught[0];
+    return `<div class="ez-caught"><div class="ez-face">${FACE}<h2 style="margin:0">Caught it.</h2></div>
+      <div class="ez-say">${MINI()}<p>You changed the ${esc(shortName(origTitle(tg.docId)))} to say <b>${esc(t.tried)}</b>. I read all five documents again and the ${esc(tg.other)} still says <b>${esc(tg.num)}</b>, so I flagged it. It took me ${result.ms < 1 ? "under a thousandth of a second" : `${(result.ms / 1000).toFixed(3)} seconds`}.</p></div>
+      ${f.sources.map((s, k) => `<div class="ez-doc ez-in" style="animation-delay:${0.15 + k * 0.15}s"><div class="dn">${esc(docName(s.docId))}</div><div class="dv">${esc(s.display || "See the wording")}</div><div class="dq">“${highlight(s.quote, f.key)}”</div></div>`).join("")}
+      <p class="muted">This is the same check that found the other ${result.findings.length - 1}. It compares every figure and date across the package, so it doesn't get tired on page 40.</p></div>
+      <div class="ez-act">
+      <button class="ez-big ez-go" data-ez="trick-done">Put it back and carry on</button>
+      <button class="ez-big ez-alt" data-ez="trick-again">Try another number</button></div>`;
+  }
+  const same = t.tried && !(t.caught && t.caught.length);
+  return `<h2>Try to trick Grace</h2>
+    <p>Here is a sentence from the ${esc(shortName(origTitle(tg.docId)))}. The ${esc(tg.other)} says the same thing, so right now there is nothing wrong.</p>
+    <div class="ez-doc${t.msg ? " ez-shake" : ""}"><div class="dn">${esc(dn)}</div><div class="dq" style="font-size:1em">“${esc(tg.before)}<input id="ez-trick" class="ez-trick-in" inputmode="numeric" maxlength="5" aria-label="Change this number" value="${esc(t.tried || tg.num)}">${esc(tg.after)}”</div></div>
+    ${t.msg ? `<p class="ez-why">${esc(t.msg)}</p>` : same ? `<div class="ez-say">${MINI()}<p>That still says ${esc(t.tried)} in both documents, so there is nothing to flag. Try a different number.</p></div>` : `<p>Change the number to anything you like. Then I'll read all five documents again and tell you what I find.</p>`}
+    <div class="ez-act">
+    <button class="ez-big ez-go" data-ez="trick-check">Check all five documents again</button>
+    <button class="ez-big ez-alt" data-ez="trick-done">Go back</button></div>`;
+}
+function screenWords() {
+  const n = result.findings.length;
+  if (ezTrick) return ezTrick.caught && ezTrick.caught.length ? `Caught it. ${ezTrick.caught[0].summary}` : `Try to trick me. Change the number in the sentence, then press the button and I'll check all five documents again.`;
+  if (easyIdx < 0) return `I read the five documents in the Maple Ridge Towers disclosure package. I found ${n} places where they don't agree with each other. I'll show you each one, and you decide what to do about it.`;
+  if (easyIdx < n) {
+    const f = easyItems()[easyIdx], st = stepFor(result, decisions, f.key);
+    return `Problem ${easyIdx + 1} of ${n}. ${f.label}. ${f.sources.map((s) => `The ${shortName(origTitle(s.docId))} says ${s.display || s.quote}.`).join(" ")} ${st.note || ""} Why it matters: ${f.why}`;
+  }
+  const p = progress(result, decisions);
+  return `All ${n} done. You asked the developer's lawyer to fix ${p.raise}, and noted ${p.note} on the file. ${unlocked() ? "Your documents are ready to download." : "Type your name to approve the letter."}`;
+}
+const TTS = typeof window !== "undefined" && "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
+const CAN_READ = TTS || VOICE;
+function pickVoice() {
+  const vs = speechSynthesis.getVoices() || [];
+  const nice = /samantha|karen|moira|tessa|serena|aria|jenny|zira|female|google uk english female|libby|sonia/i;
+  return vs.find((v) => /^en-CA/i.test(v.lang) && nice.test(v.name)) || vs.find((v) => /^en/i.test(v.lang) && nice.test(v.name)) || vs.find((v) => /^en-CA/i.test(v.lang)) || vs.find((v) => /^en/i.test(v.lang)) || null;
+}
+function stopReading() { if (TTS) try { speechSynthesis.cancel(); } catch {} if (VOICE) { try { player.pause(); } catch {} speakSeq++; } }
+async function readScreen() {
+  const text = screenWords().replace(/\s+/g, " ").trim();
+  stopReading();
+  if (VOICE) {
+    const mine = ++speakSeq;
+    try { const res = await fetch("/api/voice", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: text.slice(0, 1100) }) }); if (res.ok && mine === speakSeq) { player.src = URL.createObjectURL(await res.blob()); await player.play(); return; } } catch {}
+    if (!TTS) return;
+  }
+  const u = new SpeechSynthesisUtterance(text); const v = pickVoice(); if (v) { u.voice = v; u.lang = v.lang; } else u.lang = "en-CA"; u.rate = 0.95;
+  speechSynthesis.speak(u);
+}
+const readBtn = () => CAN_READ ? `<button class="ez-small" data-ez="read" aria-pressed="${readOn}">${readOn ? "Stop reading aloud" : "Read it to me"}</button>` : "";
 function renderEasy() {
   const n = result.findings.length, el = $("easy"), items = easyItems();
-  if (easyIdx >= n) easyIdx = n; 
+  if (easyIdx >= n) easyIdx = n;
   let h = "";
-  if (easyIdx < 0) {
+  if (ezTrick) {
+    h = renderTrick();
+  } else if (easyIdx < 0) {
+    const anim = !ezWelcomed, after = (s) => (anim ? ` ez-in" style="animation-delay:${s}s` : "");
     h = `<div class="ez-face">${FACE}<div><b>Grace</b><br><span class="muted">An AI assistant, not a person</span></div></div>
       <p class="muted">When someone buys a new condo, their lawyer checks that the developer's documents agree with each other. It is slow, careful reading. This is that check, done in seconds, with every finding shown in the documents' own words.</p>
-      <h1>I read the five documents in the Maple Ridge Towers disclosure package.</h1>
-      <p class="lead">I found <b>${n} places where they don't agree with each other.</b></p>
-      <p>I'll show you each one, with the exact sentences side by side. You decide what to do about it. At the end I write the letter to the developer's lawyer for you to approve.</p>
-      <p class="muted">About five minutes. Nothing to install, no sign-in. The documents are made up for this demonstration, and nothing you do here is sent anywhere.</p>
-      <button class="ez-big ez-go" data-ez="next">Show me the first one</button>
-      <p style="margin-top:22px"><button class="ez-small" data-ez="big">${document.body.classList.contains("big") ? "Smaller text" : "Larger text"}</button>${SHAREABLE ? `<button class="ez-small" data-ez="share">Send this to a colleague</button>` : ""}</p>
+      ${ezReading()}
+      <h1 class="${after(2.3)}">I read the five documents in the Maple Ridge Towers disclosure package.</h1>
+      <p class="lead${after(2.5)}">I found <b>${n} places where they don't agree with each other.</b></p>
+      <p class="${after(2.7)}">I'll show you each one, with the exact sentences side by side. You decide what to do about it. At the end I write the letter to the developer's lawyer for you to approve.</p>
+      <p class="muted${after(2.7)}">About five minutes. Nothing to install, no sign-in. The documents are made up for this demonstration, and nothing you do here is sent anywhere.</p>
+      <div class="${after(2.9)}"><button class="ez-big ez-go" data-ez="next">Show me the first one</button>
+      <button class="ez-big ez-alt" data-ez="trick">Or first, try to trick Grace<small>Change a number in a document and watch her catch it</small></button></div>
+      <p style="margin-top:22px"><button class="ez-small" data-ez="big">${document.body.classList.contains("big") ? "Smaller text" : "Larger text"}</button>${readBtn()}${SHAREABLE ? `<button class="ez-small" data-ez="share">Send this to a colleague</button>` : ""}</p>
       <p class="muted" id="ez-share-box"></p>
       <p class="muted" style="margin-top:28px;border-top:1px solid var(--line);padding-top:14px">Made by XIO AI Inc., Toronto. Grace is an AI assistant. A lawyer makes every decision.</p>`;
+    ezWelcomed = true;
   } else if (easyIdx < n) {
     const f = items[easyIdx], call = decisions[f.key];
     const st = stepFor(result, decisions, f.key);
     h = `${ezCount(easyIdx, n)}
-      <h2>${esc(f.label)}</h2>
+      ${ezFlashMsg ? `<div class="ez-flash" role="status">${esc(ezFlashMsg)}</div>` : ""}
+      <h2 class="ez-in">${esc(f.label)}</h2>
       <p>These two documents give different answers:</p>
-      ${f.sources.map((s) => `<div class="ez-doc"><div class="dn">${esc(docName(s.docId))}</div><div class="dv">${esc(s.display || "See the wording")}</div><div class="dq">“${highlight(s.quote, f.key)}”</div></div>`).join("")}
-      ${st.note ? `<p>${esc(st.note)}</p>` : ""}
+      ${f.sources.map((s, k) => `<div class="ez-doc ez-in" style="animation-delay:${0.1 + k * 0.15}s"><div class="dn">${esc(docName(s.docId))}</div><div class="dv">${esc(s.display || "See the wording")}</div><div class="dq">“${highlight(s.quote, f.key)}”</div></div>`).join("")}
+      ${st.note ? `<div class="ez-say ez-in" style="animation-delay:.45s">${MINI()}<p>${esc(st.note)}</p></div>` : ""}
       <div class="ez-why"><b>Why it matters</b>${esc(f.why)}</div>
       ${call ? `<div class="ez-done">You chose: <b>${esc(DECISIONS[call])}</b></div>` : ""}
-      <p style="margin-top:4px">${easyIdx > 0 ? `<button class="ez-small" data-ez="back">Go back</button>` : `<button class="ez-small" data-ez="home">Back to the start</button>`}${call ? `<button class="ez-small" data-ez="skip">Keep my choice and go on</button>` : ""}<button class="ez-small" data-ez="ask">Ask Grace about this</button></p>
+      <p style="margin-top:4px">${easyIdx > 0 ? `<button class="ez-small" data-ez="back">Go back</button>` : `<button class="ez-small" data-ez="home">Back to the start</button>`}${call ? `<button class="ez-small" data-ez="skip">Keep my choice and go on</button>` : ""}${readBtn()}<button class="ez-small" data-ez="ask">Ask Grace about this</button></p>
       <div class="ez-act"><p>What would you like to do?</p>
       <button class="ez-big ez-go" data-ez="raise">Ask the developer's lawyer to fix it<small>It goes in the letter</small></button>
       <button class="ez-big ez-alt" data-ez="note">Leave it, note it on the file</button></div>
       `;
   } else {
     const p = progress(result, decisions), ok = unlocked();
-    h = `<div class="ez-face">${FACE}<div><b>All ${n} done.</b></div></div>
+    h = `<div class="ez-face"><svg class="ez-tick" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M14 27l8 8 16-17"/></svg><div><b style="font-size:1.25em">All ${n} done.</b><br><span class="muted">Grace wrote the letter from your choices.</span></div></div>
       <p class="lead">You asked the developer's lawyer to fix <b>${p.raise}</b> and noted <b>${p.note}</b> on the file.</p>
       ${p.left ? `<p class="ez-why">${p.left} still need your decision. <button class="ez-small" data-ez="first-open">Show me</button></p>` : ""}
       <p>Here is the start of the letter I wrote from your choices:</p>
-      <div class="ez-letter">${esc(requisitionLetter(result, approval, decisions).split("\n").slice(0, 40).join("\n"))}\n…</div>
-      ${ok ? `<div class="ez-done">Approved by <b>${esc(approval.reviewer)}</b>. Your documents are ready.</div>
+      <div class="ez-letter ez-in">${esc(requisitionLetter(result, approval, decisions).split("\n").slice(0, 40).join("\n"))}\n…</div>
+      ${ok ? `<div class="ez-done ez-in">Approved by <b>${esc(approval.reviewer)}</b>. Your documents are ready.</div>
         <button class="ez-big ez-go" data-ez="dl-letter">Download the letter<small>Word document</small></button>
         <button class="ez-big ez-alt" data-ez="dl-pack">Print everything, or save it as a PDF</button>
         <button class="ez-big ez-alt" data-ez="dl-client">Download the note to the client<small>Word document</small></button>
@@ -727,11 +870,13 @@ function renderEasy() {
       : `<p><b>${approval ? "Something changed since it was approved. Please approve again." : "Type your name to approve it."}</b> Nothing can be downloaded until a lawyer approves.</p>
         <input type="text" id="ez-name" placeholder="Your name" aria-label="Your name" autocomplete="name">
         <button class="ez-big ez-go" data-ez="approve"${p.left ? " disabled" : ""}>Approve</button>`}
-      <p style="margin-top:18px"><button class="ez-small" data-ez="back">Go back</button><button class="ez-small" data-ez="restart">Start again</button>${SHAREABLE ? `<button class="ez-small" data-ez="share">Send this to a colleague</button>` : ""}</p>
+      <p style="margin-top:18px"><button class="ez-small" data-ez="back">Go back</button><button class="ez-small" data-ez="restart">Start again</button><button class="ez-small" data-ez="trick">Try to trick Grace</button>${readBtn()}${SHAREABLE ? `<button class="ez-small" data-ez="share">Send this to a colleague</button>` : ""}</p>
       <p class="muted" id="ez-share-box"></p>`;
   }
+  ezFlashMsg = "";
   el.innerHTML = `<div class="ez">${h}</div>`;
   el.scrollTop = 0; try { window.scrollTo(0, 0); } catch {}
+  if (readOn) readScreen();
 }
 const SHAREABLE = /^https?:$/.test(location.protocol) && MODE === "hosted";
 const SHARE_TEXT = "A five-minute demo: Grace checks a condo disclosure package, shows where the documents disagree, and writes the letter for a lawyer to approve. Fictional documents, nothing to install, no sign-in.";
@@ -748,11 +893,19 @@ function easyDecide(call) {
   decisions[f.key] = call;
   log_("item.decided", { reason: `${f.label}: ${DECISIONS[call]}` });
   renderProgress(); renderIssues(); renderSheet();
+  const raised = easyItems().filter((x) => decisions[x.key] === "raise").length;
+  ezFlashMsg = call === "raise" ? `✓ Added to the letter as request ${raised}.` : "✓ Noted on the file.";
   easyIdx++; renderEasy();
 }
 $("easy").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-ez]"); if (!b) return;
   const a = b.dataset.ez, n = result.findings.length;
+  if (a === "read") { readOn = !readOn; if (readOn) { renderEasy(); } else { stopReading(); renderEasy(); } return; }
+  if (a === "trick") { trickRestore(); ezTrick = { target: ezTrickTarget(), from: easyIdx }; if (!ezTrick.target) { ezTrick = null; return; } return renderEasy(); }
+  if (a === "trick-check") return trickCheck();
+  if (a === "trick-again") { const tg = ezTrick.target, from = ezTrick.from; trickRestore(); ezTrick = { target: tg, from }; return renderEasy(); }
+  if (a === "trick-done") { trickRestore(); return renderEasy(); }
+  if (ezTrick) trickRestore();
   if (a === "next" || a === "skip") { easyIdx++; return renderEasy(); }
   if (a === "back") { easyIdx = Math.max(-1, easyIdx - 1); return renderEasy(); }
   if (a === "home" || a === "restart") { easyIdx = -1; return renderEasy(); }
@@ -762,10 +915,10 @@ $("easy").addEventListener("click", (e) => {
   if (a === "first-open") { const items = easyItems(); easyIdx = items.findIndex((f) => !decisions[f.key]); return renderEasy(); }
   if (a === "approve") { const inp = $("ez-name"); if (!approveAs(inp.value)) { inp.focus(); return; } return renderEasy(); }
   if (a.startsWith("dl-")) { download(a.slice(3)); return; }
-  if (a === "ask") { const f = easyItems()[easyIdx]; setMode(false); show("grace"); bubble("u", esc(`Item ${f.number}: ${f.label}`)); graceSay(stepFor(result, decisions, f.key)); setTimeout(() => $("q").focus(), 50); }
+  if (a === "ask") { stopReading(); readOn = false; const f = easyItems()[easyIdx]; setMode(false); show("grace"); bubble("u", esc(`Item ${f.number}: ${f.label}`)); graceSay(stepFor(result, decisions, f.key)); setTimeout(() => $("q").focus(), 50); }
 });
-document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "ez-name") { if (approveAs(e.target.value)) renderEasy(); } });
-$("mode-btn").onclick = () => setMode(!document.body.classList.contains("easy"));
+document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "ez-name") { if (approveAs(e.target.value)) renderEasy(); } if (e.key === "Enter" && e.target.id === "ez-trick") trickCheck(); });
+$("mode-btn").onclick = () => { if (ezTrick) trickRestore(); stopReading(); readOn = false; setMode(!document.body.classList.contains("easy")); };
 
 // ---------- start ----------
 $("limit-grace").textContent = LIVE

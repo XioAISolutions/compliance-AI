@@ -44,6 +44,16 @@ The eval checks: 12/12 caught with no extras; every quote verbatim; zero finding
 - It checks consistency between documents and one statutory period. It is not a full review against the Condominium Act, 1998, and it gives no legal advice.
 - The s. 73 note should be confirmed against the current statute by counsel.
 
+## Simple view (the default)
+
+The link opens in a simple view written for a reader who has never used the tool: large text, one
+problem per screen with the two documents' exact sentences side by side, "why it matters", and two
+large buttons (ask the developer's lawyer to fix it, or note it on the file). At the end the reader
+sees the start of the letter, types their name to approve, and gets one-tap downloads. A "Larger text"
+switch makes everything bigger. "Full view" in the header (or `?full` on the link) opens the workspace
+with Grace's chat, the documents, own-file checking and the activity record; both views share the
+same calls and sign-off.
+
 ## Sharing a link (hosted)
 
 `node hosted.mjs` (the `start` script) serves the page on `0.0.0.0:$PORT` for a host such as Railway.

@@ -1,0 +1,31 @@
+import { readFileSync } from "node:fs";
+import { loadPackage } from "../engine/load.mjs";
+
+const root = new URL("..", import.meta.url).pathname;
+
+const hosted0 = (m) => m === "hosted";
+
+export function render(mode, opts = {}) {
+  const strip = (f) => readFileSync(`${root}engine/${f}`, "utf8").replace(/^import .*$/gm, "").replace(/^export /gm, "");
+  const engine = strip("engine.mjs") + "\n" + strip("grace.mjs") + "\n" + strip("exports.mjs") + "\n" + strip("importer.mjs");
+  const docs = loadPackage(`${root}docs/maple-ridge`);
+  const net = mode === "server" || (hosted0(mode) && (opts.live || opts.voice));
+  const csp = net
+    ? "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:; media-src blob: data:; form-action 'none'; base-uri 'none'"
+    : "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:; media-src blob: data:; form-action 'none'; base-uri 'none'";
+  const limit = mode === "server"
+    ? "On this machine, facts are read both by the local AI model and by the checker's own pattern reader, and both pass the same word-for-word check. The AI reading has to be tested on the firm's own documents before anyone relies on it."
+    : "This file uses the checker's own pattern reader, which is written for this fictional package. On the firm's machine, a local AI model reads real documents in any wording, and its reading goes through the same word-for-word check.";
+  const html = readFileSync(`${root}web/app.html`, "utf8");
+  const face = "data:image/jpeg;base64," + readFileSync(`${root}web/assets/grace-face-160.jpg`).toString("base64");
+  const hosted = mode === "hosted";
+  return (hosted ? html.replace('<meta name="viewport"', '<meta name="robots" content="noindex, nofollow">\n<meta name="viewport"') : html)
+    .replace("__CSP__", csp)
+    .replace("__MODE__", mode)
+    .replaceAll("__FACE__", face)
+    .replace("__LIVE__", hosted && opts.live ? "true" : "false")
+    .replace("__VOICE__", hosted && opts.voice ? "true" : "false")
+    .replace("__LIMIT_READER__", limit)
+    .replace("__DOCS__", () => JSON.stringify(docs).replace(/</g, "\\u003c"))
+    .replace("__ENGINE__", () => engine);
+}

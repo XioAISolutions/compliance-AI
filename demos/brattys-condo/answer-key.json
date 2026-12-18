@@ -1,0 +1,18 @@
+{
+  "package": "docs/maple-ridge",
+  "note": "The 12 inconsistencies deliberately planted in the fictional Maple Ridge Towers package. docs/maple-ridge-clean is the same package with all 12 corrected and must produce zero findings.",
+  "planted": [
+    { "key": "residential_units", "docs": ["01-disclosure-statement", "02-declaration"] },
+    { "key": "parking_units", "docs": ["01-disclosure-statement", "02-declaration"] },
+    { "key": "storage_units", "docs": ["01-disclosure-statement", "02-declaration"] },
+    { "key": "budget_total", "docs": ["01-disclosure-statement", "03-budget-statement"] },
+    { "key": "reserve_contribution", "docs": ["01-disclosure-statement", "03-budget-statement"] },
+    { "key": "unit_fee:1204", "docs": ["01-disclosure-statement", "03-budget-statement"] },
+    { "key": "shared_facilities_pct", "docs": ["01-disclosure-statement", "02-declaration", "03-budget-statement"] },
+    { "key": "occupancy_first", "docs": ["01-disclosure-statement", "05-tarion-addendum"] },
+    { "key": "deposit_pct", "docs": ["01-disclosure-statement", "04-agreement-of-purchase-and-sale"] },
+    { "key": "rescission_days", "docs": ["01-disclosure-statement", "04-agreement-of-purchase-and-sale"] },
+    { "key": "pet_limit", "docs": ["01-disclosure-statement", "02-declaration"] },
+    { "key": "min_lease_months", "docs": ["01-disclosure-statement", "02-declaration"] }
+  ]
+}

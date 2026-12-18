@@ -1,0 +1,421 @@
+// Disclosure package consistency engine.
+//
+// Runs unchanged in Node 22 and in a browser (no imports, no network).
+// The design rule that matters for a cautious reviewer:
+//
+//   Nothing reaches the report unless its quote is found word for word in
+//   the cited document AND the value re-read from that quote matches.
+//
+// Facts can come from the reference reader (pattern based, below) or from a
+// local language model (see llm-extract.mjs). Both go through verifyFact(),
+// so a model cannot add a finding the documents do not support.
+
+// ---------------------------------------------------------------------------
+// Value parsing
+// ---------------------------------------------------------------------------
+
+const WORD_NUMBERS = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8,
+  nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30,
+};
+const MONTHS = {
+  january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july: 7,
+  august: 8, september: 9, october: 10, november: 11, december: 12,
+};
+
+export function parseValue(kind, raw) {
+  const s = String(raw).trim();
+  if (kind === "date") {
+    const m = s.match(/^([A-Za-z]+)\s+(\d{1,2}),\s*(\d{4})$/);
+    if (!m || !MONTHS[m[1].toLowerCase()]) return null;
+    const mm = String(MONTHS[m[1].toLowerCase()]).padStart(2, "0");
+    return `${m[3]}-${mm}-${m[2].padStart(2, "0")}`;
+  }
+  // "ten (10)" -> 10 ; the digits in brackets win when both are present.
+  const paren = s.match(/\((\d+)\)/);
+  if (paren) return Number(paren[1]);
+  const word = s.toLowerCase().match(/^[a-z]+$/);
+  if (word && WORD_NUMBERS[s.toLowerCase()] !== undefined) return WORD_NUMBERS[s.toLowerCase()];
+  const num = s.replace(/[$,%\s]/g, "");
+  if (num === "" || Number.isNaN(Number(num))) return null;
+  return Number(num);
+}
+
+export function displayValue(kind, v) {
+  if (v === null || v === undefined) return "?";
+  if (kind === "money") return "$" + v.toLocaleString("en-CA", { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 });
+  if (kind === "percent") return `${v}%`;
+  if (kind === "days") return `${v} days`;
+  if (kind === "months") return `${v} months`;
+  if (kind === "date") {
+    const [y, m, d] = v.split("-").map(Number);
+    const name = Object.keys(MONTHS).find((k) => MONTHS[k] === m);
+    return `${name[0].toUpperCase()}${name.slice(1)} ${d}, ${y}`;
+  }
+  return String(v);
+}
+
+// ---------------------------------------------------------------------------
+// What the checker looks for
+// ---------------------------------------------------------------------------
+
+const NUM = "(?<v>\\d[\\d,]*)";
+const MONEY = "(?<v>\\$[\\d,]+(?:\\.\\d{2})?)";
+const PCT = "(?<v>\\d+(?:\\.\\d+)?)%";
+const WORDNUM = "(?<v>[a-z]+ \\(\\d+\\)|\\d+)";
+const DATE = "(?<v>[A-Z][a-z]+ \\d{1,2}, \\d{4})";
+
+// Review order: purchaser rights and money first, then the building, then house rules.
+export const PRIORITY = [
+  "rescission_days", "deposit_pct", "occupancy_first", "occupancy_outside", "unit_fee",
+  "budget_total", "budget_arithmetic", "reserve_contribution", "shared_facilities_pct",
+  "residential_units", "parking_units", "storage_units", "pet_limit", "min_lease_months",
+  "unit_proportion", "visitor_parking", "storeys",
+];
+
+export const FACT_TYPES = [
+  { key: "residential_units", label: "Number of residential units", kind: "count", severity: "high",
+    patterns: [`${NUM} residential units`],
+    why: "The unit count drives the proportions in the declaration and every purchaser's share of common expenses." },
+  { key: "parking_units", label: "Number of parking units", kind: "count", severity: "high",
+    patterns: [`${NUM} parking units`],
+    why: "Parking units are sold as separate units, so a wrong count can mean selling a unit that will not exist." },
+  { key: "storage_units", label: "Number of storage units", kind: "count", severity: "medium",
+    patterns: [`${NUM} storage units`],
+    why: "Storage units are sold as separate units, so the counts have to agree before sales close." },
+  { key: "visitor_parking", label: "Visitor parking spaces", kind: "count", severity: "low",
+    patterns: [`${NUM} visitor parking spaces`],
+    why: "Visitor parking is a common element purchasers rely on." },
+  { key: "storeys", label: "Number of storeys", kind: "count", severity: "low",
+    patterns: [`${NUM} storeys`],
+    why: "Building height is a basic description purchasers rely on." },
+  { key: "budget_total", label: "Total annual common expenses", kind: "money", severity: "high",
+    patterns: [`total annual common expenses (?:of|are) ${MONEY}`],
+    why: "The disclosure statement has to match the budget statement it summarises; purchasers rely on this figure." },
+  { key: "reserve_contribution", label: "Reserve fund contribution", kind: "money", severity: "high",
+    patterns: [`contribution to the reserve fund of ${MONEY}`],
+    why: "An understated reserve contribution is a common source of later special assessments and purchaser complaints." },
+  { key: "shared_facilities_pct", label: "Share of shared facilities costs", kind: "percent", severity: "high",
+    patterns: [`pay ${PCT} of the shared facilities costs`, `Shared facilities \\(${PCT} share\\)`],
+    why: "The cost-sharing percentage has to be the same in the declaration, the disclosure statement and the budget." },
+  { key: "occupancy_first", label: "First Tentative Occupancy Date", kind: "date", severity: "high",
+    patterns: [`First Tentative Occupancy Date is ${DATE}`],
+    why: "Critical dates in the Tarion addendum control delay compensation; the disclosure statement must not contradict them." },
+  { key: "occupancy_outside", label: "Outside Occupancy Date", kind: "date", severity: "high",
+    patterns: [`Outside Occupancy Date is ${DATE}`],
+    why: "The outside date is a purchaser's termination trigger." },
+  { key: "deposit_pct", label: "Total deposits", kind: "percent", severity: "high",
+    patterns: [`deposits totalling ${PCT} of the Purchase Price`],
+    why: "The deposit structure described to purchasers has to match the agreement they sign." },
+  { key: "rescission_days", label: "Rescission period", kind: "days", severity: "high",
+    patterns: [`rescind[^.]*?within ${WORDNUM} days`],
+    why: "The rescission period is set by statute; a shorter period in the agreement invites a challenge to the sale.",
+    rule: { equals: 10, authority: "Condominium Act, 1998, s. 73", note: "Section 73 gives a purchaser 10 days after receiving the disclosure statement to rescind. Counsel to confirm against the current statute." } },
+  { key: "pet_limit", label: "Pet limit per unit", kind: "count", severity: "medium",
+    patterns: [`${WORDNUM} pets? per unit`],
+    why: "Use restrictions in the disclosure statement must match the declaration that will bind owners." },
+  { key: "min_lease_months", label: "Minimum lease term", kind: "months", severity: "medium",
+    patterns: [`(?:term of )?less than ${WORDNUM} months`],
+    why: "Leasing restrictions matter to investor purchasers and must match the declaration." },
+  { key: "unit_fee", label: "Monthly common expenses", kind: "money", severity: "high", perUnit: true,
+    patterns: [`common expenses for Unit (?<unit>\\d+) are estimated at ${MONEY} per month`],
+    why: "The fee quoted to a purchaser must match the budget statement." },
+  { key: "unit_proportion", label: "Common expense proportion", kind: "percent", severity: "medium", perUnit: true, single: true,
+    patterns: [`Unit (?<unit>\\d+) \\([^)]*\\): ${PCT}`],
+    why: "Schedule proportions are used to recompute each unit's fee." },
+];
+
+const TYPE_BY_KEY = Object.fromEntries(FACT_TYPES.map((t) => [t.key, t]));
+
+// ---------------------------------------------------------------------------
+// Documents
+// ---------------------------------------------------------------------------
+
+export function docTitle(doc) {
+  const h = doc.text.split("\n").find((l) => l.startsWith("# "));
+  return h ? h.slice(2).trim() : doc.id;
+}
+
+const SHORT_NAMES = [
+  [/tarion addendum/i, "Tarion addendum"],
+  [/budget statement/i, "budget statement"],
+  [/disclosure statement/i, "disclosure statement"],
+  [/agreement of purchase and sale/i, "agreement of purchase and sale"],
+  [/declaration/i, "declaration"],
+];
+
+export function shortName(title) {
+  const hit = SHORT_NAMES.find(([re]) => re.test(title));
+  return hit ? hit[1] : title.replace(/\(extract\)/i, "").trim().toLowerCase();
+}
+
+function lineOf(text, index) {
+  return text.slice(0, index).split("\n").length;
+}
+
+function factId(type, unit) {
+  return unit ? `${type.key}:${unit}` : type.key;
+}
+
+// ---------------------------------------------------------------------------
+// Reference reader (no model). Pattern based, deterministic, fully offline.
+// ---------------------------------------------------------------------------
+
+export function extractReference(docs) {
+  const facts = [];
+  for (const doc of docs) {
+    const lines = doc.text.split("\n");
+    lines.forEach((line, i) => {
+      for (const type of FACT_TYPES) {
+        for (const p of type.patterns) {
+          const m = line.match(new RegExp(p, "i"));
+          if (!m) continue;
+          facts.push({
+            docId: doc.id,
+            key: factId(type, m.groups.unit),
+            quote: line.trim(),
+            value: parseValue(type.kind, m.groups.v),
+            source: "reference",
+          });
+        }
+      }
+    });
+  }
+  return facts;
+}
+
+// ---------------------------------------------------------------------------
+// Verification: the gate every fact passes before it can be used.
+// ---------------------------------------------------------------------------
+
+export function verifyFact(fact, docs) {
+  const fail = (reason) => ({ ok: false, fact, reason });
+  const doc = docs.find((d) => d.id === fact.docId);
+  if (!doc) return fail(`cites a document that is not in the package (${fact.docId})`);
+  const baseKey = String(fact.key || "").split(":")[0];
+  const unit = String(fact.key || "").split(":")[1];
+  const type = TYPE_BY_KEY[baseKey];
+  if (!type) return fail(`uses an unknown fact type (${fact.key})`);
+  if (typeof fact.quote !== "string" || fact.quote.trim().length < 8) return fail("has no usable quote");
+  const at = doc.text.indexOf(fact.quote);
+  if (at === -1) return fail(`quotes text that does not appear word for word in ${docTitle(doc)}`);
+  // Re-read the value from the quote itself; the claimed value must match.
+  for (const p of type.patterns) {
+    const m = fact.quote.match(new RegExp(p, "i"));
+    if (!m) continue;
+    if (type.perUnit && m.groups.unit !== unit) continue;
+    const reread = parseValue(type.kind, m.groups.v);
+    if (reread !== fact.value) return fail(`claims ${displayValue(type.kind, fact.value)} but the quote says ${displayValue(type.kind, reread)}`);
+    return { ok: true, fact: { ...fact, line: lineOf(doc.text, at), docTitle: docTitle(doc) } };
+  }
+  return fail(`quote does not state the ${type.label.toLowerCase()}`);
+}
+
+// ---------------------------------------------------------------------------
+// Cross-document comparison
+// ---------------------------------------------------------------------------
+
+function round2(n) { return Math.round(n * 100) / 100; }
+
+function budgetTableCheck(docs) {
+  const out = [];
+  for (const doc of docs) {
+    const rows = doc.text.split("\n").filter((l) => /^\|[^|]+\|\s*\$[\d,]+(\.\d{2})?\s*\|$/.test(l.trim()));
+    if (rows.length < 3) continue;
+    let sum = 0; let total = null; let totalRow = null;
+    for (const r of rows) {
+      const [, label, amount] = r.split("|").map((x) => x.trim());
+      const v = parseValue("money", amount);
+      if (/^total$/i.test(label)) { total = v; totalRow = r.trim(); } else sum += v;
+    }
+    if (total === null) continue;
+    out.push({
+      ok: round2(sum) === round2(total),
+      label: `The ${shortName(docTitle(doc))} adds up`,
+      detail: `Line items sum to ${displayValue("money", round2(sum))}; stated total ${displayValue("money", total)}.`,
+      quote: totalRow, docId: doc.id,
+    });
+  }
+  return out;
+}
+
+export function compare(facts, docs) {
+  const findings = [];
+  const passed = [];
+  const byKey = {};
+  for (const f of facts) (byKey[f.key] ||= []).push(f);
+
+  for (const [key, list] of Object.entries(byKey)) {
+    const type = TYPE_BY_KEY[key.split(":")[0]];
+    const unit = key.split(":")[1];
+    const label = unit ? `${type.label} for Unit ${unit}` : type.label;
+    // one entry per document (first mention wins; later identical ones are noise)
+    const perDoc = [];
+    for (const f of list) if (!perDoc.some((p) => p.docId === f.docId && p.value === f.value)) perDoc.push(f);
+    const distinct = [...new Set(perDoc.map((f) => f.value))];
+    const sources = perDoc.map((f) => ({
+      docId: f.docId, docTitle: f.docTitle, line: f.line, quote: f.quote,
+      value: f.value, display: displayValue(type.kind, f.value), source: f.source,
+    }));
+    const ruleBreaches = type.rule ? sources.filter((s) => s.value !== type.rule.equals) : [];
+
+    if (distinct.length > 1 || ruleBreaches.length) {
+      findings.push({
+        key, label, severity: type.severity,
+        summary: distinct.length > 1
+          ? `${label}: ${sources.map((s) => `${s.display} in the ${shortName(s.docTitle)}`).join(", ")}.`
+          : `${label} is ${ruleBreaches.map((s) => s.display).join(" / ")}, which departs from the statutory period.`,
+        why: type.why,
+        sources,
+        authority: ruleBreaches.length ? { citation: type.rule.authority, note: type.rule.note, offending: ruleBreaches.map((s) => s.docTitle) } : null,
+      });
+    } else if (perDoc.length > 1 || type.single) {
+      passed.push(perDoc.length > 1
+        ? { label: `${label} match: ${displayValue(type.kind, distinct[0])}`, detail: `Same in the ${sources.map((s) => shortName(s.docTitle)).join(" and the ")}.`, quote: sources[0].quote, docId: sources[0].docId }
+        : { label: `${label} read from the ${shortName(sources[0].docTitle)}: ${displayValue(type.kind, distinct[0])}`, detail: "Used to recompute the monthly fee below.", quote: sources[0].quote, docId: sources[0].docId });
+    }
+  }
+
+  // Arithmetic: does the budget table add up?
+  for (const c of budgetTableCheck(docs)) {
+    if (c.ok) passed.push({ label: c.label, detail: c.detail, quote: c.quote, docId: c.docId });
+    else findings.push({ key: "budget_arithmetic", label: "Budget does not add up", severity: "high", summary: c.detail, why: "A budget whose lines do not add up cannot support the fees quoted to purchasers.", sources: [{ docId: c.docId, quote: c.quote, display: "", docTitle: docTitle(docs.find((d) => d.id === c.docId)), line: lineOf(docs.find((d) => d.id === c.docId).text, docs.find((d) => d.id === c.docId).text.indexOf(c.quote)) }], authority: null });
+  }
+
+  // Arithmetic: recompute each unit's monthly fee from its schedule proportion.
+  const budgetFacts = (byKey.budget_total || []).filter((f) => /budget statement/i.test(f.docTitle || ""));
+  for (const prop of facts.filter((f) => f.key.startsWith("unit_proportion:"))) {
+    const unit = prop.key.split(":")[1];
+    for (const b of budgetFacts) {
+      const computed = round2((prop.value / 100) * b.value / 12);
+      const stated = (byKey[`unit_fee:${unit}`] || []);
+      const supported = stated.filter((s) => Math.abs(s.value - computed) <= 1);
+      passed.push({
+        label: `Unit ${unit} fee recomputed from the schedule: ${displayValue("money", computed)} a month`,
+        detail: `${prop.value}% of ${displayValue("money", b.value)} ÷ 12. ${supported.length ? `Supports the figure in the ${supported.map((s) => shortName(s.docTitle)).join(" and ")}.` : "No stated fee matches within $1."}`,
+        quote: prop.quote, docId: prop.docId,
+      });
+      const f = findings.find((x) => x.key === `unit_fee:${unit}`);
+      if (f) f.computed = { value: computed, display: displayValue("money", computed), basis: `${prop.value}% × ${displayValue("money", b.value)} ÷ 12` };
+    }
+  }
+
+  const order = { high: 0, medium: 1, low: 2 };
+  const rank = (f) => { const i = PRIORITY.indexOf(f.key.split(":")[0]); return i < 0 ? 99 : i; };
+  findings.sort((a, b) => rank(a) - rank(b) || order[a.severity] - order[b.severity] || a.label.localeCompare(b.label));
+  findings.forEach((f, i) => { f.number = i + 1; });
+  return { findings, passed };
+}
+
+// ---------------------------------------------------------------------------
+// One call: read, verify, compare.
+// ---------------------------------------------------------------------------
+
+export function runCheck(docs, proposedFacts) {
+  const t0 = (globalThis.performance || Date).now();
+  const candidate = proposedFacts || extractReference(docs);
+  const accepted = []; const rejected = [];
+  for (const f of candidate) {
+    const r = verifyFact(f, docs);
+    if (r.ok) accepted.push(r.fact); else rejected.push({ fact: f, reason: r.reason });
+  }
+  const { findings, passed } = compare(accepted, docs);
+  return {
+    findings, passed, rejected,
+    factsRead: candidate.length, factsAccepted: accepted.length,
+    documents: docs.map((d) => ({ id: d.id, title: docTitle(d) })),
+    ms: Math.round(((globalThis.performance || Date).now() - t0) * 10) / 10,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Hashing, sign-off and the audit log
+// ---------------------------------------------------------------------------
+
+export function canonical(value) {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  if (value && typeof value === "object") {
+    return `{${Object.keys(value).sort().map((k) => `${JSON.stringify(k)}:${canonical(value[k])}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+// Plain SHA-256 so hashing works the same in Node, in a browser and from a
+// file:// page, with no dependency.
+export function sha256(message) {
+  const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+  // UTF-8 encode without TextEncoder so it works in every environment
+  const utf8 = unescape(encodeURIComponent(message));
+  const bytes = Uint8Array.from(utf8, (c) => c.charCodeAt(0));
+  const len = bytes.length;
+  const padded = new Uint8Array(((len + 9 + 63) >> 6) << 6);
+  padded.set(bytes); padded[len] = 0x80;
+  const bits = len * 8;
+  const dv = new DataView(padded.buffer);
+  dv.setUint32(padded.length - 8, Math.floor(bits / 0x100000000)); dv.setUint32(padded.length - 4, bits >>> 0);
+  let h = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+  const w = new Uint32Array(64);
+  const r = (x, n) => (x >>> n) | (x << (32 - n));
+  for (let o = 0; o < padded.length; o += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(o + i * 4);
+    for (let i = 16; i < 64; i++) {
+      const s0 = r(w[i-15], 7) ^ r(w[i-15], 18) ^ (w[i-15] >>> 3);
+      const s1 = r(w[i-2], 17) ^ r(w[i-2], 19) ^ (w[i-2] >>> 10);
+      w[i] = (w[i-16] + s0 + w[i-7] + s1) >>> 0;
+    }
+    let [a, b, c, d, e, f, g, hh] = h;
+    for (let i = 0; i < 64; i++) {
+      const t1 = (hh + (r(e, 6) ^ r(e, 11) ^ r(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) >>> 0;
+      const t2 = ((r(a, 2) ^ r(a, 13) ^ r(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) >>> 0;
+      hh = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    h = h.map((x, i) => (x + [a, b, c, d, e, f, g, hh][i]) >>> 0);
+  }
+  return h.map((x) => x.toString(16).padStart(8, "0")).join("");
+}
+
+export function reportHash(result) {
+  return sha256(canonical({ findings: result.findings, passed: result.passed, documents: result.documents }));
+}
+
+export function appendAudit(log, type, data, now = new Date().toISOString()) {
+  const prevHash = log.length ? log[log.length - 1].hash : "0".repeat(64);
+  const entry = { seq: log.length + 1, ts: now, type, data, prevHash };
+  entry.hash = sha256(canonical(entry));
+  log.push(entry);
+  return entry;
+}
+
+export function verifyAudit(log) {
+  let prev = "0".repeat(64);
+  for (const e of log) {
+    const { hash, ...rest } = e;
+    if (e.prevHash !== prev || sha256(canonical(rest)) !== hash) return { ok: false, brokenAt: e.seq };
+    prev = hash;
+  }
+  return { ok: true, entries: log.length };
+}
+
+export function canExport(result, approval) {
+  return Boolean(approval && approval.reportHash === reportHash(result));
+}
+
+export function memo(result, approval, decisions = {}) {
+  if (!canExport(result, approval)) throw new Error("Export blocked: the report has not been approved in its current form.");
+  const lines = [
+    `# Disclosure package review: ${result.findings.length} inconsistencies`,
+    "",
+    `Approved by ${approval.reviewer} on ${approval.ts}. Report fingerprint ${approval.reportHash.slice(0, 16)}.`,
+    "",
+  ];
+  for (const f of result.findings) {
+    lines.push(`## ${f.number}. ${f.label} (${f.severity})`, "", f.summary, "");
+    for (const s of f.sources) lines.push(`- ${s.docTitle}, line ${s.line}: "${s.quote}"`);
+    if (f.computed) lines.push(`- Recomputed from the schedule: ${f.computed.display} (${f.computed.basis})`);
+    if (f.authority) lines.push(`- Authority: ${f.authority.citation}. ${f.authority.note}`);
+    lines.push("", `Why it matters: ${f.why}`);
+    if (decisions[f.key]) lines.push(`Lawyer's call: ${decisions[f.key] === "raise" ? "raise with the developer's lawyer" : "note on file only"}.`);
+    lines.push("");
+  }
+  return lines.join("\n");
+}

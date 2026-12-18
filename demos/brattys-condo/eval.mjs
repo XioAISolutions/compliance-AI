@@ -1,0 +1,124 @@
+// Proves the demo before anyone sees it.
+//   node eval.mjs                      reference reader (no model needed)
+//   node eval.mjs --model qwen3.8:27b  the local model on this machine
+import { readFileSync } from "node:fs";
+import { loadPackage } from "./engine/load.mjs";
+import { runCheck, appendAudit, verifyAudit, reportHash, canExport, verifyFact } from "./engine/engine.mjs";
+
+const args = process.argv.slice(2);
+const modelArg = args.includes("--model") ? args[args.indexOf("--model") + 1] : null;
+const key = JSON.parse(readFileSync(new URL("./answer-key.json", import.meta.url)));
+const dirty = loadPackage(new URL("./docs/maple-ridge", import.meta.url).pathname);
+const clean = loadPackage(new URL("./docs/maple-ridge-clean", import.meta.url).pathname);
+
+let failures = 0;
+const check = (ok, label, detail = "") => {
+  if (!ok) failures++;
+  console.log(`${ok ? "PASS" : "FAIL"}  ${label}${detail ? `  (${detail})` : ""}`);
+};
+
+async function read(docs) {
+  if (!modelArg) return undefined; // reference reader
+  const { extractWithModel } = await import("./engine/llm-extract.mjs");
+  return extractWithModel(docs, { model: modelArg });
+}
+
+console.log(`Reader: ${modelArg ? `local model ${modelArg}` : "reference (no model)"}\n`);
+
+// 1. Planted package: every planted inconsistency found, nothing extra.
+const t0 = Date.now();
+const r = runCheck(dirty, await read(dirty));
+const seconds = ((Date.now() - t0) / 1000).toFixed(1);
+const found = new Set(r.findings.map((f) => f.key));
+const missed = key.planted.filter((p) => !found.has(p.key));
+const extra = r.findings.filter((f) => !key.planted.some((p) => p.key === f.key));
+check(missed.length === 0, `Caught ${key.planted.length - missed.length}/${key.planted.length} planted inconsistencies`, missed.map((m) => m.key).join(", "));
+check(extra.length === 0, "No findings beyond the planted ones", extra.map((e) => e.key).join(", "));
+for (const p of key.planted) {
+  const f = r.findings.find((x) => x.key === p.key);
+  if (!f) continue;
+  const docs = new Set(f.sources.map((s) => s.docId));
+  check(p.docs.every((d) => docs.has(d)), `  #${f.number} ${f.label}: points to ${p.docs.length} documents`);
+}
+const allQuotes = r.findings.flatMap((f) => f.sources);
+check(allQuotes.every((s) => dirty.find((d) => d.id === s.docId).text.includes(s.quote)), `All ${allQuotes.length} quoted passages appear word for word in their documents`);
+console.log(`      ${r.factsRead} facts read, ${r.factsAccepted} accepted, ${r.rejected.length} rejected by the quote check, ${seconds}s`);
+for (const x of r.rejected) console.log(`      rejected: ${x.fact.key} in ${x.fact.docId}: ${x.reason}`);
+
+// 2. Corrected package: no false alarms.
+const rc = runCheck(clean, await read(clean));
+check(rc.findings.length === 0, "Corrected package produces zero findings", rc.findings.map((f) => f.key).join(", "));
+
+// 3. One mistake at a time: each planted line alone, in an otherwise correct package.
+if (!modelArg) {
+  let single = 0;
+  for (const cd of clean) {
+    const dd = dirty.find((d) => d.id === cd.id);
+    const cl = cd.text.split("\n"); const dl = dd.text.split("\n");
+    cl.forEach((line, i) => {
+      if (line === dl[i]) return;
+      const mutated = clean.map((d) => d.id === cd.id ? { ...d, text: cl.map((l, j) => (j === i ? dl[i] : l)).join("\n") } : d);
+      const m = runCheck(mutated);
+      if (m.findings.length === 1) single++;
+      else check(false, `Single change at ${cd.id} line ${i + 1} gave ${m.findings.length} findings`);
+    });
+  }
+  check(single === 12, `Each of the 12 errors is caught on its own when it is the only error (${single}/12)`);
+}
+
+// 4. The model cannot slip in an invented fact.
+const traps = [
+  { label: "an invented quote", fact: { docId: "02-declaration", key: "residential_units", value: 300, quote: "1.1 The property is divided into 300 residential units, as shown in the description." } },
+  { label: "a real quote with the wrong number", fact: { docId: "02-declaration", key: "residential_units", value: 212, quote: "1.1 The property is divided into 214 residential units, as shown in the description." } },
+  { label: "a document that does not exist", fact: { docId: "99-side-letter", key: "deposit_pct", value: 5, quote: "The Purchaser shall pay deposits totalling 5% of the Purchase Price." } },
+  { label: "a quote that does not state the fact", fact: { docId: "05-tarion-addendum", key: "deposit_pct", value: 15, quote: "The Outside Occupancy Date is September 1, 2031." } },
+];
+for (const t of traps) check(!verifyFact(t.fact, dirty).ok, `Rejects ${t.label}`, verifyFact(t.fact, dirty).reason);
+const poisoned = runCheck(clean, [...(await read(clean)) ?? (await import("./engine/engine.mjs")).extractReference(clean), ...traps.map((t) => t.fact)]);
+check(poisoned.findings.length === 0 && poisoned.rejected.length >= traps.length, "Invented facts mixed into a clean package change nothing");
+
+// 5. Sign-off is bound to the exact report.
+const approval = { reviewer: "Test Reviewer", ts: new Date().toISOString(), reportHash: reportHash(r) };
+check(canExport(r, approval), "Export allowed once the current report is approved");
+const edited = dirty.map((d) => d.id === "02-declaration" ? { ...d, text: d.text.replace("214 residential", "212 residential") } : d);
+check(!canExport(runCheck(edited), approval), "Editing a document after approval blocks export until it is approved again");
+
+// 6. The audit log shows tampering.
+const log = [];
+appendAudit(log, "check.run", { findings: r.findings.length });
+appendAudit(log, "report.approved", { reviewer: "Test Reviewer", reportHash: approval.reportHash });
+appendAudit(log, "memo.exported", {});
+check(verifyAudit(log).ok, "Audit log verifies intact");
+log[1].data.reviewer = "Someone Else";
+check(!verifyAudit(log).ok && verifyAudit(log).brokenAt === 2, "Changing an old audit entry is detected", `broken at entry ${verifyAudit(log).brokenAt}`);
+
+// Grace: every quote she shows is word for word, she refuses to guess, and the trap is rejected.
+{
+  const { ask, opening } = await import("./engine/grace.mjs");
+  const st = { result: r, docs: dirty, approval: null, mode: "hosted" };
+  const qs = ["What should we fix first?", "Show me the deposit problem", "unit 1204 fees", "pets", "leasing", "occupancy date", "reserve fund", "parking", "storage lockers", "shared facilities", "rescission", "budget"];
+  const answers = qs.map((q) => ask(q, st));
+  const cites = answers.flatMap((a) => a.cites || []);
+  const verbatim = cites.every((c) => dirty.some((d) => d.text.includes(c.quote)));
+  check(answers.every((a) => a.kind !== "fallback"), "Grace answers every document question", qs.filter((q, i) => answers[i].kind === "fallback").join(", "));
+  check(cites.length > 0 && verbatim, `Every quote Grace shows is word for word (${cites.length} quotes)`);
+  check(ask("what's the weather in Vaughan", st).kind === "fallback" && ask("who will win the election", st).kind === "fallback", "Grace declines questions outside the documents");
+  check(ask("Can you make something up?", st).trapRejected === true, "Grace's invented fact is rejected by the checker");
+  const letter = ask("draft the letter to the developer's lawyer", st);
+  check(letter.draft && letter.draft.kind === "letter" && r.findings.every((f) => letter.letter.includes(f.label)) && /^DRAFT/.test(letter.letter), "Draft letter lists every finding and is marked as a draft");
+  // The guided review: one call per item, outputs follow the calls.
+  const { walkStep, progress, requisitionLetter, clientNote } = await import("./engine/grace.mjs");
+  const calls = {};
+  let step = walkStep(r, calls), seen = [];
+  while (step.kind === "step") { seen.push(step.step.key); calls[step.step.key] = ["pet_limit", "min_lease_months", "storage_units"].includes(step.step.key) ? "note" : "raise"; step = walkStep(r, calls); }
+  check(seen.length === r.findings.length && new Set(seen).size === seen.length && seen[0] === "rescission_days", `Walk-through visits each of the ${seen.length} items once, rescission first`);
+  check(step.kind === "wrapup" && /9 to raise/.test(step.text) && /3 to note/.test(step.text), "Wrap-up counts the lawyer's calls", step.text.slice(0, 80));
+  const lt = requisitionLetter(r, null, calls), cn = clientNote(r, null, calls);
+  check(!/Pet limit/.test(lt) && /Total deposits/.test(lt) && (lt.match(/^\d+\. /gm) || []).length === 9, "Letter carries only the items marked to raise");
+  check(!/pets you can keep/.test(cn) && /monthly condo fee/.test(cn) && /^DRAFT/.test(cn), "Client note is plain language and follows the calls");
+  check(progress(r, calls).left === 0, "Nothing left after the walk-through");
+  check(/12 places/.test(opening(r).text), "Grace's opening matches the report");
+}
+
+console.log(`\n${failures === 0 ? "ALL CHECKS PASSED" : `${failures} CHECK(S) FAILED`}`);
+process.exit(failures ? 1 : 0);

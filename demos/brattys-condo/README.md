@@ -1,0 +1,92 @@
+# Maple Ridge Towers: private disclosure package check (Brattys LLP demo)
+
+A demo for a condo-development practice whose senior partner is cautious about AI. It checks a disclosure package for internal inconsistencies and is built around the objections a careful partner raises:
+
+| Objection | What the demo shows |
+|---|---|
+| "AI makes things up" (Ko v. Li, 2025 ONSC 2965) | No finding reaches the report unless its quote is found word for word in the cited document and the number re-read from that quote matches. "Have the AI invent a fact" shows a fabricated quote being rejected. |
+| "Client files can't leave the firm" | The server listens on 127.0.0.1 only and refuses any model address that isn't on the same machine. The sendable page is locked by its own Content-Security-Policy (`connect-src 'none'`), so it can't make network requests. |
+| "Who is responsible?" | Export is blocked until a named lawyer approves. The approval is bound to a SHA-256 fingerprint of the exact report; editing any document cancels it. |
+| "Can we prove what happened?" | Every run, rejection, approval and export goes into a hash-chained log. Changing an old entry is detected. |
+
+Everything is fictional: Maple Ridge Towers, Northgate Fictional Homes Inc., 1 Demo Crescent and every figure.
+
+## What's in the package
+
+`docs/maple-ridge/` has five documents (disclosure statement, declaration, first-year budget statement, agreement of purchase and sale, Tarion addendum) with **12 planted inconsistencies** listed in `answer-key.json`. `docs/maple-ridge-clean/` is the same package with all 12 corrected.
+
+## Prove it before showing it
+
+```sh
+node eval.mjs                      # built-in reader, no model needed
+node eval.mjs --model qwen3.8:27b  # the local model on the 4090
+```
+
+The eval checks: 12/12 caught with no extras; every quote verbatim; zero findings on the corrected package; each error caught on its own when it is the only one; four kinds of invented fact rejected; sign-off voided by an edit; audit tampering detected.
+
+## Run it
+
+- **Sendable file (no install):** `node scripts/build-sendable.mjs` writes `dist/maple-ridge-demo.html`. It opens offline in any modern browser and uses the built-in reader.
+- **On the 4090 box:** run `scripts/setup-4090.sh` (Linux) or `scripts/setup-4090.ps1` (Windows) once with internet, then `MODEL=qwen3.8:27b node server.mjs` and open http://127.0.0.1:8790. The "Read with the local AI model" button sends the documents to Ollama on the same machine. Model facts and built-in facts both pass the same word-for-word check.
+
+## Five-minute walkthrough for the partner
+
+1. Open the page: 12 inconsistencies across 5 documents, each with both passages side by side and their line numbers.
+2. Open the rescission finding: the agreement says 7 days, the disclosure statement says 10, and the note cites s. 73 of the Condominium Act, 1998.
+3. Click **Have the AI invent a fact**: the invented deposit clause is rejected because it isn't in the declaration.
+4. In **Try to break it**, change the declaration's 214 units to 212 and run again: 11 findings, and the earlier approval is cancelled.
+5. Approve as the reviewing lawyer and export the memo, then click **Try to change an old entry** and watch the record flag it.
+6. On the 4090 box: unplug the network cable and click **Read with the local AI model**.
+
+## Limits, stated plainly
+
+- The built-in reader is written for this package's wording. Real packages need the local model, and the model path has only been tested here against a stand-in model; run `node eval.mjs --model qwen3.8:27b` on the 4090 before relying on it.
+- It checks consistency between documents and one statutory period. It is not a full review against the Condominium Act, 1998, and it gives no legal advice.
+- The s. 73 note should be confirmed against the current statute by counsel.
+
+## Sharing a link (hosted)
+
+`node hosted.mjs` (the `start` script) serves the page on `0.0.0.0:$PORT` for a host such as Railway.
+`/health` returns `ok`. The local-model version stays `npm run start:local` on the firm's own machine.
+
+With no keys set (the default), the documents are fictional, the check runs in the visitor's browser,
+and the page's Content-Security-Policy (`connect-src 'none'`) blocks it from sending anything anywhere.
+A lawyer can drop in their own Word (.docx) or text file, or edit any document on screen: the file is
+read in the browser and never leaves it, and Grace re-checks all five documents and says what changed.
+
+Two optional switches, set as Railway variables by the account owner (never in code or chat):
+
+- `ANTHROPIC_API_KEY`: Grace answers open questions with a live model (`engine/live.mjs`, default
+  `claude-opus-5-5`, server-side refusal fallback enabled). The review steps, letter, memo and client note
+  stay deterministic. Every quote the model returns is checked word for word on the server and dropped
+  if it is not in the documents. The page then allows `connect-src 'self'` and the hosted page says so.
+- `ELEVENLABS_API_KEY`: Grace can read her answers aloud through a server-side proxy (`/api/voice`).
+
+Both routes return 404 when their key is not set.
+
+## Exports
+
+Everything is built in the browser, with no server: the letter to the developer's lawyer, the client
+note and the review memo as Word files, the issues register as an Excel workbook (Issues, Activity
+record, Sign-off), and a printable review pack (save as PDF from the print dialog). Downloads unlock
+only after a named lawyer approves the exact report and calls; copying is always allowed for reading.
+
+## Grace on the page
+
+Grace is the first thing a visitor sees. She answers from the checker's verified result
+(`engine/grace.mjs`), so every quote she shows has already passed the word-for-word check.
+She puts findings in review order (purchaser rights and money first, the same order as the report),
+explains each one with the quoted lines, runs the invented-fact test on request, answers the
+partner's questions about data, responsibility and case law, and drafts a letter to the
+developer's lawyer listing every inconsistency. The letter can only be copied after a named
+lawyer approves the exact report, and any document edit locks it again. Questions outside the
+documents get a plain refusal rather than a guess. `node eval.mjs` checks all of this.
+
+### The review, start to finish
+
+"Walk me through it" takes the lawyer through every item in review order. For each one they make a
+call: raise it with the developer's lawyer, or note it on file. Grace keeps count ("Where are we?"),
+marks each call on the report, and builds three outputs from those calls: the letter to the developer's
+lawyer, a plain-language note to the client, and the review memo. The lawyer can approve from inside
+the chat. All three unlock only for the exact report and calls that were approved; a document edit or a
+changed call locks them again. Every call and every copy is in the tamper-evident record.

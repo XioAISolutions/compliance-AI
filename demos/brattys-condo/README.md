@@ -46,11 +46,30 @@ The eval checks: 12/12 caught with no extras; every quote verbatim; zero finding
 
 ## Sharing a link (hosted)
 
-`node hosted.mjs` (the `start` script) serves the same page on `0.0.0.0:$PORT` for a host such as Railway.
-The documents are fictional, the check runs in the visitor's browser, and the page's
-Content-Security-Policy (`connect-src 'none'`) blocks it from sending anything anywhere.
-There is no AI model, no upload and no stored data on the hosted server. `/health` returns `ok`.
-The local-model version stays `npm run start:local` on the firm's own machine.
+`node hosted.mjs` (the `start` script) serves the page on `0.0.0.0:$PORT` for a host such as Railway.
+`/health` returns `ok`. The local-model version stays `npm run start:local` on the firm's own machine.
+
+With no keys set (the default), the documents are fictional, the check runs in the visitor's browser,
+and the page's Content-Security-Policy (`connect-src 'none'`) blocks it from sending anything anywhere.
+A lawyer can drop in their own Word (.docx) or text file, or edit any document on screen: the file is
+read in the browser and never leaves it, and Grace re-checks all five documents and says what changed.
+
+Two optional switches, set as Railway variables by the account owner (never in code or chat):
+
+- `ANTHROPIC_API_KEY`: Grace answers open questions with a live model (`engine/live.mjs`, default
+  `claude-opus-5-5`, server-side refusal fallback enabled). The review steps, letter, memo and client note
+  stay deterministic. Every quote the model returns is checked word for word on the server and dropped
+  if it is not in the documents. The page then allows `connect-src 'self'` and the hosted page says so.
+- `ELEVENLABS_API_KEY`: Grace can read her answers aloud through a server-side proxy (`/api/voice`).
+
+Both routes return 404 when their key is not set.
+
+## Exports
+
+Everything is built in the browser, with no server: the letter to the developer's lawyer, the client
+note and the review memo as Word files, the issues register as an Excel workbook (Issues, Activity
+record, Sign-off), and a printable review pack (save as PDF from the print dialog). Downloads unlock
+only after a named lawyer approves the exact report and calls; copying is always allowed for reading.
 
 ## Grace on the page
 

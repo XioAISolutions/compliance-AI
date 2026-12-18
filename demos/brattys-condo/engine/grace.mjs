@@ -62,7 +62,7 @@ export function opening(result) {
   return {
     kind: "opening",
     text: n
-      ? `Hi, I'm Grace. I read the five Maple Ridge Towers documents and found ${n} places where they disagree. I'll take you through them one at a time, most important first. You make the call on each, and I'll draft the letter to the developer's lawyer, a note to your client and the review memo.`
+      ? `Hi, I'm Grace. I read the five Maple Ridge Towers documents and found ${n} places where they disagree. I'll take you through them one at a time, most important first. You make the call on each, and I'll draft the letter to the developer's lawyer, a note to your client and the review memo. Ask me anything along the way, or try asking me to make something up.`
       : "Hi, I'm Grace. I read the five Maple Ridge Towers documents and they agree with each other everywhere I checked.",
     start: n > 0,
     chips: chips("Walk me through it"),
@@ -70,7 +70,7 @@ export function opening(result) {
 }
 
 export function ask(question, state) {
-  const { result, docs, approval, mode = "hosted", decisions = {} } = state;
+  const { result, docs, approval, mode = "hosted", decisions = {}, live = false } = state;
   const q = ` ${String(question || "").toLowerCase().replace(/[’']/g, "'")} `;
   const findings = result.findings;
 
@@ -131,7 +131,9 @@ export function ask(question, state) {
   if (/are you (a |an )?(real|ai|chatgpt|bot|human|person)|chatgpt|openai|which model|what model|how do you work|how does (this|it|grace) work/.test(q)) {
     return {
       kind: "about",
-      text: mode === "server"
+      text: live
+        ? "I'm Grace, XIO's assistant. On this link an AI model writes my answers, and separate code checks every quote word for word against the documents before you see it; anything that doesn't match is removed. The check itself runs in your browser. In the private version, the model runs on a machine in your office and nothing leaves it. I flag and quote; I don't give legal advice."
+        : mode === "server"
         ? "I'm Grace, XIO's assistant, running on this computer. A local AI model reads the documents, and every fact it proposes has to be found word for word before I use it. I flag and quote; I don't give legal advice."
         : "I'm Grace, XIO's assistant. On this page I answer from the checker's verified findings and a set of reviewed answers, so I can't say anything the documents don't support. In the private version on your own machine, a local AI model reads documents in any wording, and its reading passes the same word-for-word check.",
       chips: chips(),
@@ -139,7 +141,9 @@ export function ask(question, state) {
   }
 
   if (/\b(data|privacy|private|confidential\w*|cloud|internet|online|secure|security|leak\w*|upload\w*|stored)\b|where (does|do|is|are) .*\bgo\b|sent anywhere|send (it|our|my|the files)/.test(q)) {
-    const text = mode === "server"
+    const text = live
+      ? "On this link, your questions and these fictional documents go to XIO's demo server and to the AI model that writes my answers. Nothing is kept, and the check itself runs in your browser. For real client files, the private version runs on a machine in your office, works with the network unplugged, and nothing leaves it."
+      : mode === "server"
       ? "Your documents go only to the AI model on this computer. The program refuses any other address, and it works with the network cable unplugged."
       : mode === "hosted"
         ? "Nowhere. This page loads once, then its own security setting blocks every internet request, so nothing you type or edit can be sent anywhere. You can test it: turn on airplane mode and keep using the page. Your edits stay in this browser tab and are gone when you close it. For real client files, the private version runs on a machine in your office."
@@ -296,7 +300,7 @@ export function wrapUp(result, decisions = {}) {
   return {
     kind: "wrapup",
     text: p.total
-      ? `That's all ${p.total}. You marked ${p.raise} to raise with the developer's lawyer and ${p.note} to note on file. I've drafted the letter, the note to your client and the review memo from your calls. Approve the report and they're ready to copy.`
+      ? `That's all ${p.total}. You marked ${p.raise} to raise with the developer's lawyer and ${p.note} to note on file. I've drafted the letter, the note to your client and the review memo from your calls. Approve the report and they're ready to download or copy.`
       : "There's nothing to review: the documents agree.",
     approveForm: p.total > 0,
     outputs: p.total > 0,

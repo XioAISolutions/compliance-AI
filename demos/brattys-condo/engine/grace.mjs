@@ -42,8 +42,8 @@ const rank = (f) => { const i = PRIORITY.indexOf(base(f.key)); return i < 0 ? 99
 export const byPriority = (findings) => findings.slice().sort((a, b) => rank(a) - rank(b) || a.number - b.number);
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const cites = (f) => f.sources.map((s) => ({ doc: cap(shortName(s.docTitle)), line: s.line, quote: s.quote, key: f.key, finding: f.number }));
-const CHIPS = ["What should we fix first?", "Show me the deposit problem", "Can you make something up?", "Draft the letter to the developer's lawyer", "Where does our data go?"];
-const chips = (except) => CHIPS.filter((c) => c !== except).slice(0, 4);
+const CHIPS = ["Walk me through it", "What should we fix first?", "Show me the deposit problem", "Can you make something up?", "Draft the letter to the developer's lawyer", "Where does our data go?"];
+const chips = (except) => CHIPS.filter((c) => c !== except).slice(0, 5);
 
 function explainFinding(f) {
   const parts = f.sources.filter((s) => s.display).map((s) => `the ${shortName(s.docTitle)} says ${s.display}`);
@@ -62,28 +62,57 @@ export function opening(result) {
   return {
     kind: "opening",
     text: n
-      ? `Hi, I'm Grace. I read the five Maple Ridge Towers documents and found ${n} places where they disagree. Every answer I give quotes the documents word for word, and a lawyer signs off before anything leaves.${top ? ` The one I'd look at first is ${top.label.toLowerCase()}.` : ""}`
+      ? `Hi, I'm Grace. I read the five Maple Ridge Towers documents and found ${n} places where they disagree. I can take you through them one at a time, most important first, and from your calls I'll draft the letter to the developer's lawyer, a plain-language note to your client and the review memo. Every quote is word for word, and nothing goes anywhere until a lawyer signs off.`
       : "Hi, I'm Grace. I read the five Maple Ridge Towers documents and they agree with each other everywhere I checked.",
     chips: chips(),
   };
 }
 
 export function ask(question, state) {
-  const { result, docs, approval, mode = "hosted" } = state;
+  const { result, docs, approval, mode = "hosted", decisions = {} } = state;
   const q = ` ${String(question || "").toLowerCase().replace(/[’']/g, "'")} `;
   const findings = result.findings;
 
   if (!q.trim()) return fallback();
 
+  if (/walk (me|us) through|go through|one (at a time|by one)|start (the )?review|review (them|each|it all|everything)|let'?s (start|begin)|next item|\bnext\b|continue/.test(q)) {
+    return walkStep(result, decisions);
+  }
+
+  if (/where are we|progress|status|how far|what'?s left|remaining/.test(q)) {
+    const p = progress(result, decisions);
+    if (!p.total) return { kind: "status", text: "Nothing to review: the documents agree.", chips: chips() };
+    return p.left
+      ? { kind: "status", text: `You've decided ${p.decided} of ${p.total}: ${p.raise} to raise with the developer's lawyer, ${p.note} to note on file. ${p.left} left.`, chips: ["Next item", "Draft the letter to the developer's lawyer"] }
+      : wrapUp(result, decisions);
+  }
+
+  if (/note to (our|the|my) client|client (note|letter|summary|update|report)|tell (our|the|my) client|explain (it |this )?to the (buyer|purchaser|client)|purchaser (note|letter|summary)|plain.?language/.test(q)) {
+    const p = progress(result, decisions);
+    return {
+      kind: "client",
+      text: result.findings.length
+        ? `Here's a plain-language note to your client covering ${p.decided ? `the ${p.raise} items you marked to raise` : "every item"}. I drafted it; a lawyer decides whether it goes. Copying unlocks once the report is approved.`
+        : "There's nothing to tell your client: the documents agree.",
+      draft: result.findings.length ? { kind: "client", text: clientNote(result, approval, decisions) } : null,
+      chips: ["Draft the letter to the developer's lawyer", "Walk me through it"],
+    };
+  }
+
+  if (/(ready to|let'?s|i'?ll|i want to) (approve|sign)|approve (it|this|the report|now)|sign (it )?off now/.test(q)) {
+    return { ...wrapUp(result, decisions), text: "Enter the reviewing lawyer's name to approve this exact report. Your letter, client note and memo unlock once it's approved." };
+  }
+
   if (/letter|requisition|draft|write to|email the|reply to the|developer'?s? (lawyer|counsel|solicitor)/.test(q)) {
-    const letter = requisitionLetter(result, approval);
+    const letter = requisitionLetter(result, approval, decisions);
+    const p = progress(result, decisions);
     return {
       kind: "letter",
       text: findings.length
-        ? `Here is a draft letter to the developer's lawyer asking them to confirm the correct figure for each of the ${findings.length} items. I drafted it; a lawyer decides whether it goes. Copying unlocks once the report is approved in the sign-off section.`
+        ? `Here's a draft letter to the developer's lawyer asking them to confirm the correct figure for ${p.decided ? `the ${p.raise} items you marked to raise` : `each of the ${findings.length} items`}. I drafted it; a lawyer decides whether it goes. Copying unlocks once the report is approved.`
         : "There is nothing to raise with the developer's lawyer: the documents agree.",
       letter: findings.length ? letter : null,
-      canCopy: canExport(result, approval),
+      draft: findings.length ? { kind: "letter", text: letter } : null,
       chips: chips("Draft the letter to the developer's lawyer"),
     };
   }
@@ -195,8 +224,99 @@ function fallback() {
   };
 }
 
-export function requisitionLetter(result, approval) {
-  const items = byPriority(result.findings).map((f, i) => {
+
+// ---- The review, start to finish ----
+// The lawyer makes one call per item; Grace keeps track and builds the outputs from those calls.
+export const DECISIONS = {
+  raise: "Raise with the developer's lawyer",
+  note: "Note on file only",
+};
+const PLAIN = {
+  rescission_days: "how long you have to cancel the purchase after receiving the disclosure statement",
+  deposit_pct: "how much you pay in deposits before closing",
+  occupancy_first: "when you can expect to move in",
+  occupancy_outside: "the latest date the developer has to give you occupancy",
+  unit_fee: "your estimated monthly condo fee",
+  budget_total: "the building's first-year budget, which sets every owner's monthly fee",
+  budget_arithmetic: "the building's first-year budget, which sets every owner's monthly fee",
+  reserve_contribution: "how much goes into the reserve fund for future repairs",
+  shared_facilities_pct: "the building's share of the costs under its shared facilities agreement",
+  residential_units: "how many homes the building will have",
+  parking_units: "how many parking spaces the building will have",
+  storage_units: "how many storage lockers the building will have",
+  pet_limit: "how many pets you can keep",
+  min_lease_months: "the shortest lease allowed if you rent out your unit",
+};
+
+export function progress(result, decisions = {}) {
+  const keys = result.findings.map((f) => f.key);
+  const raise = keys.filter((k) => decisions[k] === "raise").length;
+  const note = keys.filter((k) => decisions[k] === "note").length;
+  return { total: keys.length, decided: raise + note, raise, note, left: keys.length - raise - note };
+}
+
+export function nextItem(result, decisions = {}) {
+  return byPriority(result.findings).find((f) => !decisions[f.key]) || null;
+}
+
+// Items that go into the outputs: the ones marked "raise", or every item if nothing has been decided yet.
+function chosen(result, decisions = {}) {
+  const p = progress(result, decisions);
+  const all = byPriority(result.findings);
+  return p.decided ? all.filter((f) => decisions[f.key] === "raise") : all;
+}
+
+export function walkStep(result, decisions = {}) {
+  const f = nextItem(result, decisions);
+  const p = progress(result, decisions);
+  if (!f) return wrapUp(result, decisions);
+  return {
+    kind: "step",
+    text: `Item ${p.decided + 1} of ${p.total}. ${explainFinding(f)}`,
+    cites: cites(f), step: { key: f.key, number: f.number },
+    chips: ["Where are we?", "Draft the note to our client"],
+  };
+}
+
+export function wrapUp(result, decisions = {}) {
+  const p = progress(result, decisions);
+  return {
+    kind: "wrapup",
+    text: p.total
+      ? `That's all ${p.total}. You marked ${p.raise} to raise with the developer's lawyer and ${p.note} to note on file. I've drafted the letter, the note to your client and the review memo from your calls. Approve the report and they're ready to copy.`
+      : "There's nothing to review: the documents agree.",
+    approveForm: p.total > 0,
+    outputs: p.total > 0,
+    chips: ["Where are we?", "What should we fix first?"],
+  };
+}
+
+export function clientNote(result, approval, decisions = {}) {
+  const items = chosen(result, decisions).map((f) => {
+    const vals = f.sources.filter((s) => s.display).map((s) => `${s.display} in the ${shortName(s.docTitle)}`);
+    const what = PLAIN[base(f.key)] || f.label.toLowerCase();
+    return `- ${cap(what)}: ${vals.length > 1 ? `${vals.slice(0, -1).join(", ")} but ${vals[vals.length - 1]}` : f.summary}.`;
+  });
+  return [
+    "DRAFT FOR REVIEW BY THE RESPONSIBLE LAWYER. NOT SENT.",
+    "",
+    "Re: Your purchase at Maple Ridge Towers",
+    "",
+    "We have reviewed the disclosure documents for your purchase. In some places the documents disagree with each other, so we have asked the developer's lawyer to confirm the correct terms. Until they reply, please treat these points as unsettled:",
+    "",
+    ...items,
+    "",
+    "We will confirm each point with you in writing once the developer's lawyer replies. Please do not rely on any of these figures until then, and contact us before any deadline in your agreement.",
+    "",
+    "Yours truly,",
+    "",
+    approval && approval.reviewer ? approval.reviewer : "[Reviewing lawyer]",
+    "[Firm name]",
+  ].join("\n");
+}
+
+export function requisitionLetter(result, approval, decisions = {}) {
+  const items = chosen(result, decisions).map((f, i) => {
     const said = f.sources.map((s) => `   - ${cap(shortName(s.docTitle))}, line ${s.line}: "${s.quote}"`).join("\n");
     const law = f.authority ? `\n   - ${f.authority.note}` : "";
     return `${i + 1}. ${f.label}\n${said}${law}`;

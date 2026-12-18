@@ -74,6 +74,9 @@
   .ask { display:flex; gap:8px; padding:12px 16px; border-top:1px solid var(--line); background:#fafbfc }
   .ask input { flex:1; min-width:0 }
   .card.flash { box-shadow:0 0 0 3px #ffe9a8 }
+  .dec { font-size:12px; font-weight:600; color:var(--accent); background:#eef3f9; border-radius:4px; padding:2px 8px; white-space:nowrap }
+  .bub .row .btn { padding:6px 11px; font-size:13px }
+  .bub input[type=text] { min-width:0; flex:1 }
   footer { color:var(--muted); font-size:13px; max-width:1080px; margin:0 auto; padding:0 20px 40px }
 </style>
 </head>
@@ -171,6 +174,7 @@ let docs = ORIGINAL_DOCS.map((d) => ({ ...d }));
 let current = docs[0].id;
 let result = null;
 let approval = null;
+let decisions = {};
 let lastFacts = undefined;
 const log = [];
 
@@ -217,6 +221,7 @@ function run(facts, why) {
     </div></details>`).join("") || `<div class="panel">Nothing to report.</div>`;
   $("passed-count").textContent = ` ${result.passed.length} items`;
   $("passed").innerHTML = result.passed.map((p) => `<li>${esc(p.label)}. <span class="sum">${esc(p.detail)}</span></li>`).join("");
+  if (typeof markCards === "function" && $("findings").children.length) markCards();
   log_("check.run", { reason: why, findings: result.findings.length, rejected: result.rejected.length, reportHash: reportHash(result) });
   renderApproval();
 }
@@ -226,12 +231,14 @@ function renderTabs() {
   $("editor").value = docs.find((d) => d.id === current).text;
 }
 
+function outputsUnlocked() { return canExport(result, approval) && approval.decisions === JSON.stringify(decisions); }
 function renderApproval() {
-  const ok = canExport(result, approval);
-  if (typeof refreshLetterButtons === "function") refreshLetterButtons();
+  const ok = outputsUnlocked();
+  refreshOutputs();
   $("export").disabled = !ok;
   const m = $("approve-msg");
-  if (approval && !ok) { m.className = "msg bad"; m.textContent = `The report changed after ${approval.reviewer} approved it, so export is blocked until it is approved again.`; }
+  if (approval && !canExport(result, approval)) { m.className = "msg bad"; m.textContent = `The report changed after ${approval.reviewer} approved it, so export is blocked until it is approved again.`; }
+  else if (approval && !ok) { m.className = "msg bad"; m.textContent = `A call on one of the items changed after ${approval.reviewer} approved, so export is blocked until it is approved again.`; }
   else if (ok) { m.className = "msg ok"; m.textContent = `Approved by ${approval.reviewer}. Export is unlocked for this exact report.`; }
   else { m.className = "msg"; }
   $("fingerprint").textContent = `Fingerprint of the current report: ${reportHash(result)}`;
@@ -240,7 +247,7 @@ function renderApproval() {
 function renderAudit() {
   const v = verifyAudit(log);
   $("chain").innerHTML = v.ok ? `<b style="color:var(--ok)">✓ Record intact (${v.entries} entries)</b>` : `<b style="color:var(--high)">✗ Record altered at entry ${v.brokenAt}</b>`;
-  const label = { "check.run": "Check run", "report.approved": "Report approved", "memo.exported": "Memo exported", "fact.rejected": "Invented fact rejected", "document.edited": "Document edited", "model.read": "Local AI read the documents", "letter.drafted": "Grace drafted the letter to the developer's lawyer", "letter.copied": "Approved letter copied" };
+  const label = { "check.run": "Check run", "report.approved": "Report approved", "memo.exported": "Memo exported", "fact.rejected": "Invented fact rejected", "document.edited": "Document edited", "model.read": "Local AI read the documents", "letter.drafted": "Grace drafted the letter to the developer's lawyer", "letter.copied": "Approved letter copied", "client.drafted": "Grace drafted the note to the client", "client.copied": "Approved client note copied", "memo.copied": "Approved memo copied", "item.decided": "Lawyer's call" };
   $("audit").innerHTML = log.slice().reverse().map((e) => `<tr><td>${e.seq}</td><td>${e.ts.replace("T", " ").slice(0, 19)}</td><td>${esc(label[e.type] || e.type)}${e.data && e.data.reviewer ? `: ${esc(e.data.reviewer)}` : ""}${e.data && e.data.findings !== undefined ? `: ${e.data.findings} findings` : ""}${e.data && e.data.reason && e.type !== "check.run" ? `: ${esc(e.data.reason)}` : ""}</td><td class="hash">${e.hash.slice(0, 16)}…</td></tr>`).join("");
 }
 
@@ -261,16 +268,21 @@ $("invent").onclick = () => {
   const m = $("edit-msg"); m.className = "msg ok";
   m.innerHTML = `Grace claimed the declaration says: <q>${esc(fake.quote)}</q><br><b>Rejected:</b> it ${esc(r.reason)}. It never reaches the report.`;
 };
-$("approve").onclick = () => {
-  const name = $("reviewer").value.trim();
-  if (!name) { $("approve-msg").className = "msg bad"; $("approve-msg").textContent = "Enter the reviewing lawyer's name first."; return; }
+function approveAs(name, fromGrace) {
+  name = String(name || "").trim();
+  if (!name) { $("approve-msg").className = "msg bad"; $("approve-msg").textContent = "Enter the reviewing lawyer's name first."; return false; }
   $("memo-box").hidden = true;
-  approval = { reviewer: name, ts: new Date().toISOString(), reportHash: reportHash(result) };
+  approval = { reviewer: name, ts: new Date().toISOString(), reportHash: reportHash(result), decisions: JSON.stringify(decisions) };
   log_("report.approved", { reviewer: name, reportHash: approval.reportHash });
+  $("reviewer").value = name;
   renderApproval();
-};
+  const p = progress(result, decisions);
+  graceSay({ kind: "approved", text: `Approved by ${name}. Everything below is built from this exact report${p.decided ? ` and your ${p.decided} calls` : ""}, and it's ready to copy. If anything changes, I'll lock it again until it's re-approved.`, outputs: true, chips: ["Where are we?", "Who signs off?"] });
+  return true;
+}
+$("approve").onclick = () => approveAs($("reviewer").value);
 $("export").onclick = () => {
-  const text = memo(result, approval);
+  const text = memo(result, approval, decisions);
   log_("memo.exported", { reviewer: approval.reviewer });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([text], { type: "text/markdown" }));
@@ -312,40 +324,73 @@ if (MODE === "server") {
 function bubble(who, html) { const b = document.createElement("div"); b.className = "bub " + who; b.innerHTML = html; $("chat").appendChild(b); $("chat").scrollTop = $("chat").scrollHeight; return b; }
 function showFinding(n) { const c = $("f-" + n); if (!c) return; c.open = true; c.classList.add("flash"); c.scrollIntoView({ behavior: "smooth", block: "start" }); setTimeout(() => c.classList.remove("flash"), 2200); }
 function renderChips(list) { $("chips").innerHTML = (list || []).map((c) => `<button class="chip">${esc(c)}</button>`).join(""); }
-let letterSeq = 0;
+let draftSeq = 0;
+const OUT_LABEL = { letter: "Copy the letter to the developer's lawyer", client: "Copy the note to your client", memo: "Copy the review memo" };
+const lockedText = () => approval && canExport(result, approval) && !outputsUnlocked() ? "A call changed after approval. Re-approve to unlock." : approval && !canExport(result, approval) ? "The report changed after approval. Re-approve to unlock." : "Unlocks after a lawyer approves the report.";
+function outText(kind) { return kind === "letter" ? requisitionLetter(result, approval, decisions) : kind === "client" ? clientNote(result, approval, decisions) : memo(result, approval, decisions); }
+function outButtons(kinds, withBox) {
+  const id = "out-" + (++draftSeq); const ok = outputsUnlocked();
+  return `${withBox ? `<textarea id="${id}" readonly aria-label="Draft">${esc(withBox)}</textarea>` : `<textarea id="${id}" readonly aria-label="Copied text" hidden></textarea>`}<div class="row" style="margin-top:6px">${kinds.map((k) => `<button class="btn ghost out-copy" data-kind="${k}" data-for="${id}" ${ok ? "" : "disabled"}>${esc(OUT_LABEL[k])}</button>`).join("")}<span class="sum out-msg">${ok ? "Approved, ready to copy." : lockedText()}</span></div>`;
+}
 function graceSay(a) {
   let h = `<div>${esc(a.text)}</div>`;
   if (a.list && a.list.length) h += `<ol>${a.list.map((l) => `<li>${esc(l)}</li>`).join("")}</ol>`;
   if (a.more) h += `<div class="sum">${esc(a.more)}</div>`;
   if (a.cites) h += a.cites.map((c) => `<div class="src"><div class="doc">${esc(c.doc)}, line ${c.line}</div><q>${highlight(c.quote, c.key)}</q><div class="verified">✓ Found word for word in this document</div></div>`).join("");
-  if (a.letter) { const id = "letter-" + (++letterSeq); h += `<textarea id="${id}" readonly aria-label="Draft letter">${esc(a.letter)}</textarea><div class="row" style="margin-top:6px"><button class="btn ghost letter-copy" data-for="${id}" ${a.canCopy ? "" : "disabled"}>Copy the letter</button><span class="sum">${a.canCopy ? "Approved, so you can copy it." : "Unlocks after a lawyer approves the report below."}</span></div>`; }
-  if (a.show) h += `<button class="link" data-show="${a.show}">Show it in the report</button>`;
+  if (a.step) h += `<div class="row decide" data-key="${esc(a.step.key)}"><button class="btn" data-decide="raise">Raise with the developer</button><button class="btn ghost" data-decide="note">Note on file only</button><button class="link" data-show="${a.step.number}">Show it in the report</button></div>`;
+  if (a.draft) h += outButtons([a.draft.kind], a.draft.text);
+  if (a.approveForm && !outputsUnlocked()) h += `<div class="row"><input type="text" class="grace-name" placeholder="Reviewing lawyer's name" aria-label="Reviewing lawyer's name"><button class="btn grace-approve">Approve this report</button></div>`;
+  if (a.outputs) h += outButtons(["letter", "client", "memo"]);
+  if (a.show && !a.step) h += `<button class="link" data-show="${a.show}">Show it in the report</button>`;
   bubble("g", h);
   renderChips(a.chips);
   if (a.kind === "trap") log_("fact.rejected", { reason: `Grace test: ${a.trapReason}` });
-  if (a.kind === "letter" && a.letter) log_("letter.drafted", { findings: result.findings.length });
+  if (a.draft) log_(`${a.draft.kind}.drafted`, { findings: result.findings.length });
 }
 function graceAsk(text) {
   const t = String(text || "").trim(); if (!t) return;
   bubble("u", esc(t)); $("q").value = "";
-  graceSay(ask(t, { result, docs, approval, mode: MODE }));
+  graceSay(ask(t, { result, docs, approval, mode: MODE, decisions }));
 }
-function refreshLetterButtons() {
-  const ok = canExport(result, approval);
-  document.querySelectorAll(".letter-copy").forEach((b) => { b.disabled = !ok; b.nextElementSibling.textContent = ok ? "Approved, so you can copy it." : "Unlocks after a lawyer approves the report below."; });
+function refreshOutputs() {
+  const ok = outputsUnlocked();
+  document.querySelectorAll(".out-copy").forEach((b) => { b.disabled = !ok; });
+  document.querySelectorAll(".out-msg").forEach((m) => { m.textContent = ok ? "Approved, ready to copy." : lockedText(); });
+}
+function markCards() {
+  for (const f of result.findings) {
+    const sum = $("f-" + f.number) && $("f-" + f.number).querySelector("summary"); if (!sum) continue;
+    let tag = sum.querySelector(".dec");
+    if (!decisions[f.key]) { if (tag) tag.remove(); continue; }
+    if (!tag) { tag = document.createElement("span"); tag.className = "dec"; sum.insertBefore(tag, sum.querySelector(".sev")); }
+    tag.textContent = decisions[f.key] === "raise" ? "Raise" : "Note only";
+  }
 }
 $("send").onclick = () => graceAsk($("q").value);
 $("q").addEventListener("keydown", (e) => { if (e.key === "Enter") graceAsk($("q").value); });
 $("chips").addEventListener("click", (e) => { if (e.target.classList.contains("chip")) graceAsk(e.target.textContent); });
 $("chat").addEventListener("click", async (e) => {
-  const n = e.target.dataset && e.target.dataset.show; if (n) return showFinding(n);
-  if (e.target.classList.contains("letter-copy") && !e.target.disabled) {
-    const ta = $(e.target.dataset.for);
-    if (!canExport(result, approval)) return refreshLetterButtons();
-    ta.value = requisitionLetter(result, approval); // always copy the letter for the report that was approved
-    log_("letter.copied", { reviewer: approval.reviewer });
-    try { await navigator.clipboard.writeText(ta.value); e.target.nextElementSibling.textContent = "Copied."; }
-    catch { ta.select(); e.target.nextElementSibling.textContent = "Select the text and copy it."; }
+  const el = e.target;
+  const n = el.dataset && el.dataset.show; if (n) return showFinding(n);
+  if (el.dataset && el.dataset.decide) {
+    const row = el.closest(".decide"); const key = row.dataset.key; const f = result.findings.find((x) => x.key === key);
+    if (!f) return;
+    decisions[key] = el.dataset.decide;
+    log_("item.decided", { reason: `${f.label}: ${DECISIONS[decisions[key]]}` });
+    row.innerHTML = `<span class="sum">Your call: <b>${esc(DECISIONS[decisions[key]])}</b></span>`;
+    markCards(); renderApproval();
+    graceSay(walkStep(result, decisions));
+    return;
+  }
+  if (el.classList.contains("grace-approve")) { approveAs(el.previousElementSibling.value, true); return; }
+  if (el.classList.contains("out-copy")) {
+    if (!outputsUnlocked()) return refreshOutputs();
+    const kind = el.dataset.kind; const ta = $(el.dataset.for);
+    ta.value = outText(kind); ta.hidden = false; // always the text for the report and calls that were approved
+    log_(`${kind}.copied`, { reviewer: approval.reviewer });
+    const msg = el.parentElement.querySelector(".out-msg");
+    try { await navigator.clipboard.writeText(ta.value); msg.textContent = "Copied."; }
+    catch { ta.select(); msg.textContent = "Select the text and copy it."; }
   }
 });
 renderTabs();

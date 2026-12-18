@@ -62,3 +62,12 @@ partner's questions about data, responsibility and case law, and drafts a letter
 developer's lawyer listing every inconsistency. The letter can only be copied after a named
 lawyer approves the exact report, and any document edit locks it again. Questions outside the
 documents get a plain refusal rather than a guess. `node eval.mjs` checks all of this.
+
+### The review, start to finish
+
+"Walk me through it" takes the lawyer through every item in review order. For each one they make a
+call: raise it with the developer's lawyer, or note it on file. Grace keeps count ("Where are we?"),
+marks each call on the report, and builds three outputs from those calls: the letter to the developer's
+lawyer, a plain-language note to the client, and the review memo. The lawyer can approve from inside
+the chat. All three unlock only for the exact report and calls that were approved; a document edit or a
+changed call locks them again. Every call and every copy is in the tamper-evident record.

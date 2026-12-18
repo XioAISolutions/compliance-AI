@@ -105,7 +105,18 @@ check(!verifyAudit(log).ok && verifyAudit(log).brokenAt === 2, "Changing an old 
   check(ask("what's the weather in Vaughan", st).kind === "fallback" && ask("who will win the election", st).kind === "fallback", "Grace declines questions outside the documents");
   check(ask("Can you make something up?", st).trapRejected === true, "Grace's invented fact is rejected by the checker");
   const letter = ask("draft the letter to the developer's lawyer", st);
-  check(letter.letter && letter.canCopy === false && r.findings.every((f) => letter.letter.includes(f.label)), "Draft letter lists every finding and stays locked until sign-off");
+  check(letter.draft && letter.draft.kind === "letter" && r.findings.every((f) => letter.letter.includes(f.label)) && /^DRAFT/.test(letter.letter), "Draft letter lists every finding and is marked as a draft");
+  // The guided review: one call per item, outputs follow the calls.
+  const { walkStep, progress, requisitionLetter, clientNote } = await import("./engine/grace.mjs");
+  const calls = {};
+  let step = walkStep(r, calls), seen = [];
+  while (step.kind === "step") { seen.push(step.step.key); calls[step.step.key] = ["pet_limit", "min_lease_months", "storage_units"].includes(step.step.key) ? "note" : "raise"; step = walkStep(r, calls); }
+  check(seen.length === r.findings.length && new Set(seen).size === seen.length && seen[0] === "rescission_days", `Walk-through visits each of the ${seen.length} items once, rescission first`);
+  check(step.kind === "wrapup" && /9 to raise/.test(step.text) && /3 to note/.test(step.text), "Wrap-up counts the lawyer's calls", step.text.slice(0, 80));
+  const lt = requisitionLetter(r, null, calls), cn = clientNote(r, null, calls);
+  check(!/Pet limit/.test(lt) && /Total deposits/.test(lt) && (lt.match(/^\d+\. /gm) || []).length === 9, "Letter carries only the items marked to raise");
+  check(!/pets you can keep/.test(cn) && /monthly condo fee/.test(cn) && /^DRAFT/.test(cn), "Client note is plain language and follows the calls");
+  check(progress(r, calls).left === 0, "Nothing left after the walk-through");
   check(/12 places/.test(opening(r).text), "Grace's opening matches the report");
 }
 

@@ -400,7 +400,7 @@ export function canExport(result, approval) {
   return Boolean(approval && approval.reportHash === reportHash(result));
 }
 
-export function memo(result, approval) {
+export function memo(result, approval, decisions = {}) {
   if (!canExport(result, approval)) throw new Error("Export blocked: the report has not been approved in its current form.");
   const lines = [
     `# Disclosure package review: ${result.findings.length} inconsistencies`,
@@ -413,7 +413,9 @@ export function memo(result, approval) {
     for (const s of f.sources) lines.push(`- ${s.docTitle}, line ${s.line}: "${s.quote}"`);
     if (f.computed) lines.push(`- Recomputed from the schedule: ${f.computed.display} (${f.computed.basis})`);
     if (f.authority) lines.push(`- Authority: ${f.authority.citation}. ${f.authority.note}`);
-    lines.push("", `Why it matters: ${f.why}`, "");
+    lines.push("", `Why it matters: ${f.why}`);
+    if (decisions[f.key]) lines.push(`Lawyer's call: ${decisions[f.key] === "raise" ? "raise with the developer's lawyer" : "note on file only"}.`);
+    lines.push("");
   }
   return lines.join("\n");
 }

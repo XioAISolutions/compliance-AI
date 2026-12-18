@@ -62,9 +62,10 @@ export function opening(result) {
   return {
     kind: "opening",
     text: n
-      ? `Hi, I'm Grace. I read the five Maple Ridge Towers documents and found ${n} places where they disagree. I can take you through them one at a time, most important first, and from your calls I'll draft the letter to the developer's lawyer, a plain-language note to your client and the review memo. Every quote is word for word, and nothing goes anywhere until a lawyer signs off.`
+      ? `Hi, I'm Grace. I read the five Maple Ridge Towers documents and found ${n} places where they disagree. I'll take you through them one at a time, most important first. You make the call on each, and I'll draft the letter to the developer's lawyer, a note to your client and the review memo.`
       : "Hi, I'm Grace. I read the five Maple Ridge Towers documents and they agree with each other everywhere I checked.",
-    chips: chips(),
+    start: n > 0,
+    chips: chips("Walk me through it"),
   };
 }
 
@@ -266,16 +267,28 @@ function chosen(result, decisions = {}) {
   return p.decided ? all.filter((f) => decisions[f.key] === "raise") : all;
 }
 
-export function walkStep(result, decisions = {}) {
-  const f = nextItem(result, decisions);
+export function stepFor(result, decisions = {}, key) {
+  const f = result.findings.find((x) => x.key === key);
+  if (!f) return walkStep(result, decisions);
   const p = progress(result, decisions);
-  if (!f) return wrapUp(result, decisions);
+  const i = byPriority(result.findings).indexOf(f) + 1;
+  const note = [f.computed ? `Recomputing from Schedule D gives ${f.computed.display} a month, which supports the budget statement.` : "", f.authority ? f.authority.note : ""].filter(Boolean).join(" ");
   return {
     kind: "step",
-    text: `Item ${p.decided + 1} of ${p.total}. ${explainFinding(f)}`,
-    cites: cites(f), step: { key: f.key, number: f.number },
+    head: `Item ${i} of ${p.total}`,
+    title: f.label,
+    text: `Item ${i} of ${p.total}. ${explainFinding(f)}`,
+    compare: f.sources.map((s) => ({ doc: cap(shortName(s.docTitle)), value: s.display || "see wording", line: s.line })),
+    note, why: f.why,
+    cites: cites(f), step: { key: f.key, number: f.number, rest: p.left - (decisions[f.key] ? 0 : 1) },
     chips: ["Where are we?", "Draft the note to our client"],
   };
+}
+
+export function walkStep(result, decisions = {}) {
+  const f = nextItem(result, decisions);
+  if (!f) return wrapUp(result, decisions);
+  return stepFor(result, decisions, f.key);
 }
 
 export function wrapUp(result, decisions = {}) {

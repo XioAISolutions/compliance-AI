@@ -77,13 +77,31 @@
   .dec { font-size:12px; font-weight:600; color:var(--accent); background:#eef3f9; border-radius:4px; padding:2px 8px; white-space:nowrap }
   .bub .row .btn { padding:6px 11px; font-size:13px }
   .bub input[type=text] { min-width:0; flex:1 }
+  .steps { display:flex; gap:6px; list-style:none; margin:0; padding:10px 16px; border-bottom:1px solid var(--line); font-size:12.5px }
+  .steps li { flex:1; text-align:center; padding:5px 4px; border-radius:6px; background:#eef0f3; color:var(--muted) }
+  .steps li.on { background:var(--accent); color:#fff; font-weight:600 } .steps li.done { background:var(--okbg); color:var(--ok) }
+  .start { display:block; width:100%; margin-top:10px; padding:12px; font-size:15.5px; font-weight:600 }
+  .cmp { width:100%; border-collapse:collapse; margin-top:8px; background:#fff; border-radius:6px; overflow:hidden }
+  .cmp td { padding:7px 10px; border-bottom:1px solid var(--line); font-size:14px } .cmp td:last-child { text-align:right; font-weight:700; font-size:15px }
+  .cmp tr:last-child td { border-bottom:0 }
+  .step-head { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em }
+  .step-title { font:600 17px/1.3 Georgia, serif; margin:2px 0 0 }
+  .bub details summary { cursor:pointer; color:var(--accent); font-size:13px; margin-top:8px }
+  .decide .btn { flex:1 1 160px; padding:10px 12px !important; font-size:14px !important }
+  .fold > summary .title { font-size:16px }
+  .fold .panel { padding-top:0 }
+  @media (max-width:600px) {
+    header { padding:20px 18px 52px !important } header h1 { font-size:21px } .badges { display:none }
+    main { padding:16px 12px 48px } .grace { margin-top:-34px } .chat { max-height:62vh } .bub { max-width:96% }
+    .steps { font-size:11.5px; padding:8px 10px } .stats { grid-template-columns:repeat(3,1fr) } .stat b { font-size:22px }
+  }
   footer { color:var(--muted); font-size:13px; max-width:1080px; margin:0 auto; padding:0 20px 40px }
 </style>
 </head>
 <body>
 <header style="padding-bottom:58px">
   <h1>Maple Ridge Towers: disclosure package check</h1>
-  <p>Prepared for Brattys LLP by XIO AI. Every document in this package is fictional.</p>
+  <p>Prepared for Brattys LLP by XIO AI. The documents are fictional, so there is no client data here. It takes about three minutes.</p>
   <div class="badges">
     <span class="badge" id="b-local">Runs entirely on this computer</span>
     <span class="badge" id="b-net">This page is blocked from using the internet</span>
@@ -94,6 +112,7 @@
 <main>
   <section class="grace" aria-label="Ask Grace">
     <div class="grace-head"><div class="grace-av">G</div><div><b>Grace</b><span>Your review assistant. She answers only from these documents and quotes them word for word.</span></div></div>
+    <ol class="steps" id="steps"><li>1. Review</li><li>2. Make your calls</li><li>3. Sign off and copy</li></ol>
     <div class="chat" id="chat" aria-live="polite"></div>
     <div class="chips" id="chips"></div>
     <div class="ask"><input type="text" id="q" placeholder="Ask Grace about deposits, fees, dates, parking, pets…" aria-label="Ask Grace"><button class="btn" id="send">Ask</button></div>
@@ -101,16 +120,25 @@
 
   <div class="stats" id="stats"></div>
 
-  <h2>What it found</h2>
+  <h2>The full report</h2>
   <p class="lede" id="lede"></p>
   <div id="findings"></div>
 
   <details class="card"><summary><span class="title">Checks that passed</span><span class="sum" id="passed-count"></span></summary>
     <div class="body"><ul class="passed" id="passed"></ul></div></details>
 
-  <h2>Try to break it</h2>
-  <p class="lede">Change a number in any document and run the check again. Then try to make the machine report something the documents don't say.</p>
+  <h2>Sign off and copy</h2>
+  <p class="lede">Nothing can be copied or exported until a lawyer approves this exact report. Any later change cancels the approval.</p>
   <div class="panel">
+    <div class="row"><input type="text" id="reviewer" placeholder="Reviewing lawyer's name"><button class="btn" id="approve">Approve this report</button><button class="btn ghost" id="export" disabled>Export the review memo</button></div>
+    <div class="msg" id="approve-msg"></div>
+    <p class="hash" id="fingerprint"></p>
+    <div id="memo-box" hidden><textarea id="memo" readonly aria-label="Review memo" style="min-height:200px"></textarea><div class="row"><button class="btn ghost" id="copy">Copy the memo</button><span id="copy-msg" class="sum"></span></div></div>
+  </div>
+
+  <h2>For the careful partner</h2>
+  <details class="card fold"><summary><span><span class="title">Try to break it</span><br><span class="sum">Change a number in any document, or have Grace invent a fact, and watch the check respond.</span></span></summary>
+  <div class="panel" style="border:0">
     <div class="tabs" id="tabs"></div>
     <textarea id="editor" spellcheck="false" aria-label="Document text"></textarea>
     <div class="row">
@@ -120,26 +148,16 @@
       <button class="btn ghost" id="ai" hidden>Read with the local AI model</button>
     </div>
     <div class="msg" id="edit-msg"></div>
-  </div>
+  </div></details>
 
-  <h2>Lawyer sign-off</h2>
-  <p class="lede">The report can't be exported until a lawyer approves it. The approval is tied to this exact report, so any later change to a document cancels it.</p>
-  <div class="panel">
-    <div class="row"><input type="text" id="reviewer" placeholder="Reviewing lawyer's name"><button class="btn" id="approve">Approve this report</button><button class="btn ghost" id="export" disabled>Export the review memo</button></div>
-    <div class="msg" id="approve-msg"></div>
-    <p class="hash" id="fingerprint"></p>
-    <div id="memo-box" hidden><textarea id="memo" readonly aria-label="Review memo" style="min-height:200px"></textarea><div class="row"><button class="btn ghost" id="copy">Copy the memo</button><span id="copy-msg" class="sum"></span></div></div>
-  </div>
-
-  <h2>Record of everything that happened</h2>
-  <p class="lede">Each entry carries a fingerprint of the one before it, so an old entry can't be quietly changed.</p>
-  <div class="panel">
+  <details class="card fold"><summary><span><span class="title">Record of everything that happened</span><br><span class="sum">Each entry carries a fingerprint of the one before it, so an old entry can't be quietly changed.</span></span><span id="chain-mini" class="sum" style="margin-left:auto"></span></summary>
+  <div class="panel" style="border:0">
     <div class="row" style="margin-top:0"><span id="chain"></span><button class="btn ghost" id="tamper">Try to change an old entry</button></div>
     <table class="audit"><thead><tr><th>#</th><th>When</th><th>What</th><th>Fingerprint</th></tr></thead><tbody id="audit"></tbody></table>
-  </div>
+  </div></details>
 
-  <h2>Questions a careful partner will ask</h2>
-  <div class="panel"><dl class="qa">
+  <details class="card fold"><summary><span><span class="title">Questions a careful partner will ask</span><br><span class="sum">Made-up answers, client files, responsibility, proof, cost.</span></span></summary>
+  <div class="panel" style="border:0"><dl class="qa">
     <dt>What if the AI makes something up?</dt>
     <dd>It can't put it in front of you. The checker searches each document for the exact quoted words and re-reads the number from that quote. If either fails, the item is thrown out and listed as rejected. "Have the AI invent a fact" above shows this happening. This is the failure behind Ko v. Li, 2025 ONSC 2965, where counsel filed authorities that did not exist, and the reason Ontario's Rule 4.06.1(2.1) now has counsel certify that cited authorities are authentic.</dd>
     <dt>Where do our client files go?</dt>
@@ -150,10 +168,10 @@
     <dd>Yes. Every check, approval and export is recorded in a chained log, and any edit to an old entry breaks the chain visibly.</dd>
     <dt>What does it cost to try?</dt>
     <dd>Nothing for the two-week trial. It runs on a machine XIO brings to your office, offline, and the machine's drive is wiped at the end with a written confirmation.</dd>
-  </dl></div>
+  </dl></div></details>
 
-  <h2>What this demonstration does not do</h2>
-  <div class="panel">
+  <details class="card fold"><summary><span><span class="title">What this demonstration does not do</span><br><span class="sum">The limits, stated plainly.</span></span></summary>
+  <div class="panel" style="border:0">
     <ul>
       <li>It does not give legal advice or decide what is material. A lawyer reviews every flag.</li>
       <li>__LIMIT_READER__</li>
@@ -161,7 +179,7 @@
       <li>It checks that documents agree with each other and with one statutory period. It does not review a package against every requirement of the Condominium Act, 1998.</li>
       <li>The rescission note cites section 73 of the Condominium Act, 1998. Counsel should confirm the wording against the current statute.</li>
     </ul>
-  </div>
+  </div></details>
 </main>
 <footer>XIO AI Inc., Toronto. Fictional demonstration data only. Do not paste client documents into this file; the private version for client files runs on a machine in the firm's office.</footer>
 
@@ -202,17 +220,15 @@ function run(facts, why) {
   result = runCheck(docs, facts);
   const quotes = result.findings.reduce((n, f) => n + f.sources.length, 0);
   $("stats").innerHTML = [
-    [result.findings.length, "inconsistencies found"],
+    [result.findings.length, "places the documents disagree"],
     [result.documents.length, "documents compared"],
-    [quotes, "passages quoted and checked word for word"],
-    [result.passed.length, "checks passed"],
-    [result.rejected.length, "items rejected by the quote check"],
+    [quotes, "quotes checked word for word"],
   ].map(([n, l]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`).join("");
   $("lede").textContent = result.findings.length
     ? `Read ${result.factsRead} facts across ${result.documents.length} documents in ${result.ms} ms. Each item below shows the words from each document, side by side, with the line it came from.`
     : "No inconsistencies. Every fact the checker read agrees across the documents.";
   $("findings").innerHTML = result.findings.map((f, i) => `
-    <details class="card" id="f-${f.number}" ${i < 3 ? "open" : ""}><summary><span class="num">${f.number}</span><span><span class="title">${esc(f.label)}</span><br><span class="sum">${esc(f.summary)}</span></span><span class="sev ${f.severity}">${f.severity}</span></summary>
+    <details class="card" id="f-${f.number}"><summary><span class="num">${f.number}</span><span><span class="title">${esc(f.label)}</span><br><span class="sum">${esc(f.summary)}</span></span><span class="sev ${f.severity}">${f.severity}</span></summary>
     <div class="body">
       ${f.sources.map((s) => `<div class="src"><div class="doc">${esc(shortName(s.docTitle))}, line ${s.line}</div><q>${highlight(s.quote, f.key)}</q><div class="verified">✓ Found word for word in this document${s.source && s.source.startsWith("model") ? ", read by the local AI" : ""}</div></div>`).join("")}
       ${f.computed ? `<p class="note">Recomputed from Schedule D: <b>${esc(f.computed.display)}</b> a month (${esc(f.computed.basis)}). The schedule supports the budget statement's figure.</p>` : ""}
@@ -235,6 +251,7 @@ function outputsUnlocked() { return canExport(result, approval) && approval.deci
 function renderApproval() {
   const ok = outputsUnlocked();
   refreshOutputs();
+  if (typeof walking !== "undefined" && $("steps")) renderSteps();
   $("export").disabled = !ok;
   const m = $("approve-msg");
   if (approval && !canExport(result, approval)) { m.className = "msg bad"; m.textContent = `The report changed after ${approval.reviewer} approved it, so export is blocked until it is approved again.`; }
@@ -246,6 +263,7 @@ function renderApproval() {
 
 function renderAudit() {
   const v = verifyAudit(log);
+  if ($("chain-mini")) $("chain-mini").textContent = v.ok ? `✓ intact, ${v.entries} entries` : "✗ altered";
   $("chain").innerHTML = v.ok ? `<b style="color:var(--ok)">✓ Record intact (${v.entries} entries)</b>` : `<b style="color:var(--high)">✗ Record altered at entry ${v.brokenAt}</b>`;
   const label = { "check.run": "Check run", "report.approved": "Report approved", "memo.exported": "Memo exported", "fact.rejected": "Invented fact rejected", "document.edited": "Document edited", "model.read": "Local AI read the documents", "letter.drafted": "Grace drafted the letter to the developer's lawyer", "letter.copied": "Approved letter copied", "client.drafted": "Grace drafted the note to the client", "client.copied": "Approved client note copied", "memo.copied": "Approved memo copied", "item.decided": "Lawyer's call" };
   $("audit").innerHTML = log.slice().reverse().map((e) => `<tr><td>${e.seq}</td><td>${e.ts.replace("T", " ").slice(0, 19)}</td><td>${esc(label[e.type] || e.type)}${e.data && e.data.reviewer ? `: ${esc(e.data.reviewer)}` : ""}${e.data && e.data.findings !== undefined ? `: ${e.data.findings} findings` : ""}${e.data && e.data.reason && e.type !== "check.run" ? `: ${esc(e.data.reason)}` : ""}</td><td class="hash">${e.hash.slice(0, 16)}…</td></tr>`).join("");
@@ -330,20 +348,34 @@ const lockedText = () => approval && canExport(result, approval) && !outputsUnlo
 function outText(kind) { return kind === "letter" ? requisitionLetter(result, approval, decisions) : kind === "client" ? clientNote(result, approval, decisions) : memo(result, approval, decisions); }
 function outButtons(kinds, withBox) {
   const id = "out-" + (++draftSeq); const ok = outputsUnlocked();
-  return `${withBox ? `<textarea id="${id}" readonly aria-label="Draft">${esc(withBox)}</textarea>` : `<textarea id="${id}" readonly aria-label="Copied text" hidden></textarea>`}<div class="row" style="margin-top:6px">${kinds.map((k) => `<button class="btn ghost out-copy" data-kind="${k}" data-for="${id}" ${ok ? "" : "disabled"}>${esc(OUT_LABEL[k])}</button>`).join("")}<span class="sum out-msg">${ok ? "Approved, ready to copy." : lockedText()}</span></div>`;
+  const previews = withBox ? "" : kinds.filter((k) => k !== "memo").map((k) => `<button class="link out-preview" data-kind="${k}" data-for="${id}">Preview the ${k === "letter" ? "letter" : "client note"}</button>`).join(" · ");
+  return `${withBox ? `<textarea id="${id}" readonly aria-label="Draft">${esc(withBox)}</textarea>` : `<textarea id="${id}" readonly aria-label="Copied text" hidden></textarea>`}<div class="row" style="margin-top:6px">${kinds.map((k) => `<button class="btn ghost out-copy" data-kind="${k}" data-for="${id}" ${ok ? "" : "disabled"}>${esc(OUT_LABEL[k])}</button>`).join("")}<span class="sum out-msg">${ok ? "Approved, ready to copy." : lockedText()}</span></div>${previews ? `<div class="row" style="margin-top:2px">${previews}</div>` : ""}`;
+}
+let walking = false;
+function renderSteps() {
+  const p = progress(result, decisions); const li = $("steps").children; const done = outputsUnlocked();
+  const stage = done ? 3 : p.total && p.left === 0 ? 2 : (walking || p.decided) ? 1 : 0;
+  [...li].forEach((el, i) => { el.className = done || i < stage ? "done" : i === stage ? "on" : ""; });
 }
 function graceSay(a) {
-  let h = `<div>${esc(a.text)}</div>`;
+  if (a.kind === "step") walking = true;
+  let h = a.compare
+    ? `<div class="step-head">${esc(a.head)}</div><div class="step-title">${esc(a.title)}</div><table class="cmp">${a.compare.map((c) => `<tr><td>${esc(c.doc)}</td><td>${esc(c.value)}</td></tr>`).join("")}</table>${a.note ? `<div class="note">${esc(a.note)}</div>` : ""}<div class="note"><b>Why it matters:</b> ${esc(a.why)}</div>`
+    : `<div>${esc(a.text)}</div>`;
+  if (a.start) h += `<button class="btn start" data-ask="Walk me through it">Start the review</button>`;
   if (a.list && a.list.length) h += `<ol>${a.list.map((l) => `<li>${esc(l)}</li>`).join("")}</ol>`;
   if (a.more) h += `<div class="sum">${esc(a.more)}</div>`;
-  if (a.cites) h += a.cites.map((c) => `<div class="src"><div class="doc">${esc(c.doc)}, line ${c.line}</div><q>${highlight(c.quote, c.key)}</q><div class="verified">✓ Found word for word in this document</div></div>`).join("");
-  if (a.step) h += `<div class="row decide" data-key="${esc(a.step.key)}"><button class="btn" data-decide="raise">Raise with the developer</button><button class="btn ghost" data-decide="note">Note on file only</button><button class="link" data-show="${a.step.number}">Show it in the report</button></div>`;
+  const quoteHtml = a.cites ? a.cites.map((c) => `<div class="src"><div class="doc">${esc(c.doc)}, line ${c.line}</div><q>${highlight(c.quote, c.key)}</q><div class="verified">✓ Found word for word in this document</div></div>`).join("") : "";
+  if (a.cites && a.compare) h += `<details><summary>See the exact wording</summary>${quoteHtml}</details>`;
+  else h += quoteHtml;
+  if (a.step) h += `<div class="row decide" data-key="${esc(a.step.key)}"><button class="btn" data-decide="raise">Raise with the developer</button><button class="btn ghost" data-decide="note">Note on file only</button></div><div class="row" style="margin-top:4px">${a.step.rest > 0 ? `<button class="link" data-raiseall="1">Raise this and all ${a.step.rest} remaining</button>` : ""}<button class="link" data-show="${a.step.number}">Show it in the report</button></div>`;
   if (a.draft) h += outButtons([a.draft.kind], a.draft.text);
   if (a.approveForm && !outputsUnlocked()) h += `<div class="row"><input type="text" class="grace-name" placeholder="Reviewing lawyer's name" aria-label="Reviewing lawyer's name"><button class="btn grace-approve">Approve this report</button></div>`;
   if (a.outputs) h += outButtons(["letter", "client", "memo"]);
   if (a.show && !a.step) h += `<button class="link" data-show="${a.show}">Show it in the report</button>`;
   bubble("g", h);
   renderChips(a.chips);
+  renderSteps();
   if (a.kind === "trap") log_("fact.rejected", { reason: `Grace test: ${a.trapReason}` });
   if (a.draft) log_(`${a.draft.kind}.drafted`, { findings: result.findings.length });
 }
@@ -372,12 +404,34 @@ $("chips").addEventListener("click", (e) => { if (e.target.classList.contains("c
 $("chat").addEventListener("click", async (e) => {
   const el = e.target;
   const n = el.dataset && el.dataset.show; if (n) return showFinding(n);
+  if (el.dataset && el.dataset.ask) { el.disabled = true; return graceAsk(el.dataset.ask); }
+  if (el.dataset && el.dataset.change) {
+    const key = el.dataset.change; const f = result.findings.find((x) => x.key === key); if (!f) return;
+    delete decisions[key];
+    log_("item.decided", { reason: `${f.label}: call withdrawn to reconsider` });
+    el.parentElement.textContent = "Reconsidering below.";
+    markCards(); renderApproval();
+    graceSay(stepFor(result, decisions, key));
+    return;
+  }
+  if (el.dataset && el.dataset.raiseall) {
+    const left = byPriority(result.findings).filter((f) => !decisions[f.key]);
+    left.forEach((f) => { decisions[f.key] = "raise"; });
+    log_("item.decided", { reason: `Raise with the developer's lawyer: ${left.length} remaining items at once` });
+    const bub = el.closest(".bub"); bub.querySelectorAll(".decide, [data-raiseall]").forEach((x) => x.remove());
+    bubble("u", esc(`Raise this and the other ${left.length - 1}`));
+    markCards(); renderApproval();
+    graceSay(wrapUp(result, decisions));
+    return;
+  }
+  if (el.classList.contains("out-preview")) { const ta = $(el.dataset.for); ta.value = outText(el.dataset.kind); ta.hidden = false; return; }
   if (el.dataset && el.dataset.decide) {
     const row = el.closest(".decide"); const key = row.dataset.key; const f = result.findings.find((x) => x.key === key);
     if (!f) return;
     decisions[key] = el.dataset.decide;
     log_("item.decided", { reason: `${f.label}: ${DECISIONS[decisions[key]]}` });
-    row.innerHTML = `<span class="sum">Your call: <b>${esc(DECISIONS[decisions[key]])}</b></span>`;
+    row.innerHTML = `<span class="sum">Your call: <b>${esc(DECISIONS[decisions[key]])}</b> · <button class="link" data-change="${esc(key)}">Change</button></span>`;
+    const extra = row.nextElementSibling; if (extra && extra.querySelector("[data-raiseall]")) extra.remove();
     markCards(); renderApproval();
     graceSay(walkStep(result, decisions));
     return;

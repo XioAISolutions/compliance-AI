@@ -138,7 +138,10 @@
   .ez h2 { font:600 1.25em/1.3 Georgia, serif; margin:.1em 0 .4em; color:var(--navy) }
   .ez p { margin:.5em 0 }
   .ez .lead { font-size:1.15em }
-  .ez .muted { color:#4a5263 }
+  .ez .muted { color:#4a5263; font-size:.9em }
+  .ez-act { position:sticky; bottom:0; background:linear-gradient(rgba(251,250,247,0), #fbfaf7 14px); padding:14px 0 calc(12px + env(safe-area-inset-bottom)); margin-top:6px }
+  .ez-act .ez-big { margin-top:10px }
+  .ez-act p { margin:0 0 2px; font-weight:700 }
   .ez-face { display:flex; align-items:center; gap:18px; margin-bottom:10px }
   .ez-face .face, .ez-face .face img { width:84px; height:84px }
   .ez-face .face b { font-size:15px; right:-8px; bottom:-4px; padding:1px 7px }
@@ -698,10 +701,11 @@ function renderEasy() {
       ${st.note ? `<p>${esc(st.note)}</p>` : ""}
       <div class="ez-why"><b>Why it matters</b>${esc(f.why)}</div>
       ${call ? `<div class="ez-done">You chose: <b>${esc(DECISIONS[call])}</b></div>` : ""}
-      <p><b>What would you like to do?</b></p>
+      <p style="margin-top:4px">${easyIdx > 0 ? `<button class="ez-small" data-ez="back">Go back</button>` : `<button class="ez-small" data-ez="home">Back to the start</button>`}${call ? `<button class="ez-small" data-ez="skip">Keep my choice and go on</button>` : ""}<button class="ez-small" data-ez="ask">Ask Grace about this</button></p>
+      <div class="ez-act"><p>What would you like to do?</p>
       <button class="ez-big ez-go" data-ez="raise">Ask the developer's lawyer to fix it<small>It goes in the letter</small></button>
-      <button class="ez-big ez-alt" data-ez="note">Leave it, note it on the file</button>
-      <p style="margin-top:18px">${easyIdx > 0 ? `<button class="ez-small" data-ez="back">Go back</button>` : `<button class="ez-small" data-ez="home">Back to the start</button>`}${call ? `<button class="ez-small" data-ez="skip">Keep my choice and go on</button>` : ""}<button class="ez-small" data-ez="ask">Ask Grace about this</button></p>`;
+      <button class="ez-big ez-alt" data-ez="note">Leave it, note it on the file</button></div>
+      `;
   } else {
     const p = progress(result, decisions), ok = unlocked();
     h = `<div class="ez-face">${FACE}<div><b>All ${n} done.</b></div></div>

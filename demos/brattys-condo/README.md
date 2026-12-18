@@ -109,3 +109,11 @@ marks each call on the report, and builds three outputs from those calls: the le
 lawyer, a plain-language note to the client, and the review memo. The lawyer can approve from inside
 the chat. All three unlock only for the exact report and calls that were approved; a document edit or a
 changed call locks them again. Every call and every copy is in the tamper-evident record.
+
+## How a lawyer can check Grace (simple view)
+
+Ideas taken from how the larger legal AI tools win over wary partners: every claim traces to its source.
+
+- **See it in the document:** every quote card says it was found word for word, with the line number, and opens the whole document at that sentence, highlighted (the same idea as CoCounsel's verbatim cells and OpenContracts' inline highlights).
+- **How can I check Grace's work?** One screen that runs a made-up quote through the same word-for-word gate every fact passes and shows it thrown out (LQ.AI's citation engine, the LexisNexis buyer's question "what happens when it can't find support?"), lists everything compared including the checks that came out fine, says plainly what Grace does not check, and shows the record is intact.
+- **Excel:** a new "Everything compared" sheet, the table-review layout firms use in Harvey, Legora and CoCounsel.

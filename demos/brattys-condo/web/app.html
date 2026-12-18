@@ -205,6 +205,26 @@
     #easy *, #easy *::after { animation:none !important; transition:none !important }
     .ez-tick path { stroke-dashoffset:0 } .ez-flash { opacity:1 }
   }
+  /* ---------- check my work: source in place, made-up quote test, everything compared ---------- */
+  .ez-src { display:flex; flex-wrap:wrap; gap:2px 16px; align-items:center; margin-top:8px; font-size:.8em; color:var(--ok) }
+  .ez-src button { background:none; border:0; padding:8px 0; color:var(--accent); text-decoration:underline; font-size:1em; cursor:pointer; font-weight:600 }
+  .ez-reader { position:relative; background:#fff; border:2px solid var(--line); border-radius:12px; max-height:56vh; overflow:auto; font:.84em/1.55 Georgia, serif; padding:8px 0; margin:10px 0 }
+  .ez-reader .ln { display:flex; gap:10px; padding:2px 14px }
+  .ez-reader .ln i { font:normal .78em/1.95 system-ui, sans-serif; color:#8a93a5; min-width:2em; text-align:right; flex:none }
+  .ez-reader .ln.hit { background:var(--hl); border-left:6px solid var(--accent); padding-left:8px; font-weight:700 }
+  .ez-reader .ln.blank { min-height:.5em }
+  .ez-step { display:flex; gap:12px; margin:22px 0 6px; align-items:flex-start }
+  .ez-step .n { flex:none; width:34px; height:34px; border-radius:50%; background:var(--accent); color:#fff; display:grid; place-items:center; font-weight:700 }
+  .ez-step h3 { margin:3px 0 2px; font-size:1.05em }
+  .ez-test { background:#fff; border:2px dashed #c08a00; border-radius:12px; padding:12px 16px; margin:10px 0 }
+  .ez-test .dq { font-size:.9em }
+  .ez-test .verdict { margin-top:8px; color:var(--high); font-weight:700 }
+  .ez-list { list-style:none; padding:0; margin:8px 0 }
+  .ez-list li { background:#fff; border:1px solid var(--line); border-left:6px solid var(--high); border-radius:10px; padding:9px 14px; margin:8px 0; font-size:.9em }
+  .ez-list li.good { border-left-color:var(--ok) }
+  .ez-list li b { display:block }
+  .ez-list .vals { font-size:.88em; color:#3b4352; margin-top:2px }
+  .ez-limits { padding-left:1.1em; margin:6px 0 } .ez-limits li { margin:6px 0 }
   .ez-mode { background:none; border:1px solid rgba(255,255,255,.55); color:#fff; border-radius:8px; padding:8px 12px; font-size:14px; cursor:pointer; white-space:nowrap }
   @media (max-width:820px) { .ez { padding:20px 16px 50px } #easy { font-size:19px } body.big #easy { font-size:22px } }
 </style>
@@ -585,6 +605,7 @@ function registerSheets() {
   const p = progress(result, decisions);
   return [
     { name: "Issues", columns: [{ header: "Item", width: 6 }, { header: "What disagrees", width: 30 }, { header: "Severity", width: 10 }, { header: "Lawyer's call", width: 28 }, { header: "Document", width: 26 }, { header: "Line", width: 6 }, { header: "Exact wording", width: 70 }, { header: "Figure", width: 16 }, { header: "Why it matters", width: 60 }], rows: registerRows() },
+    { name: "Everything compared", columns: [{ header: "Result", width: 12 }, { header: "What was compared", width: 50 }, { header: "What the documents say", width: 90 }], rows: [...byPriority(result.findings).map((f) => ["Disagrees", f.label, f.sources.map((s) => `${docName(s.docId)} (line ${s.line}): ${s.display || s.quote}`).join("; ")]), ...result.passed.map((x) => ["Fine", x.label, x.detail])] },
     { name: "Activity record", columns: [{ header: "#", width: 5 }, { header: "Time (UTC)", width: 22 }, { header: "What happened", width: 30 }, { header: "Detail", width: 60 }, { header: "Fingerprint", width: 70 }], rows: log.map((e) => [e.seq, e.ts, LABEL[e.type] || e.type, e.data ? Object.entries(e.data).filter(([k]) => k !== "reportHash").map(([k, v]) => `${k}: ${v}`).join("; ") : "", e.hash]) },
     { name: "Sign-off", columns: [{ header: "Field", width: 24 }, { header: "Value", width: 80 }], rows: [["Approved by", approval ? approval.reviewer : ""], ["Approved at (UTC)", approval ? approval.ts : ""], ["Report fingerprint", reportHash(result)], ["Items", result.findings.length], ["Raise", p.raise], ["Note on file", p.note], ["Documents", "Fictional demonstration data: Maple Ridge Towers"]] },
   ];
@@ -720,7 +741,58 @@ function setMode(easy) {
   $("mode-btn").textContent = easy ? "Full view" : "Simple view";
   if (easy) renderEasy();
 }
-let ezLetterSeen = 0, ezFlashMsg = "", ezWelcomed = false, ezTrick = null, readOn = false;
+let ezLetterSeen = 0, ezFlashMsg = "", ezWelcomed = false, ezTrick = null, readOn = false, ezSrc = null, ezCheck = false, ezFakeLogged = false;
+// One card per document quote. "See it in the document" opens the whole document at that line,
+// the way CoCounsel's verbatim cells and OpenContracts' inline highlights let a lawyer check the source.
+function ezCard(s, key, k, base, link = true) {
+  const where = s.line ? `<div class="ez-src"><span>✓ Found word for word, line ${s.line}</span>${link ? `<button data-ez="src" data-doc="${esc(s.docId)}" data-line="${s.line}">See it in the document</button>` : ""}</div>` : "";
+  return `<div class="ez-doc ez-in" style="animation-delay:${(base + k * 0.15).toFixed(2)}s"><div class="dn">${esc(docName(s.docId))}</div><div class="dv">${esc(s.display || "See the wording")}</div><div class="dq">“${highlight(s.quote, key)}”</div>${where}</div>`;
+}
+function renderSource() {
+  const s = ezSrc, d = docs.find((x) => x.id === s.docId);
+  const lines = d.text.split("\n");
+  const rows = lines.map((t, i) => {
+    const hit = i + 1 === s.line, clean = t.replace(/^#+\s*/, "").replace(/\*\*/g, "");
+    return `<div class="ln${hit ? " hit" : ""}${t.trim() ? "" : " blank"}"${hit ? ' id="ez-hit"' : ""}><i>${i + 1}</i><span>${esc(clean)}</span></div>`;
+  }).join("");
+  const back = s.from >= 0 && s.from < result.findings.length ? `Back to problem ${s.from + 1}` : "Go back";
+  return `<h2>${esc(docName(d.id))}</h2>
+    <p class="muted">This is the whole document as I read it. The highlighted sentence is line ${s.line} of ${lines.length}, the one I quoted.</p>
+    <div class="ez-reader" id="ez-reader">${rows}</div>
+    <div class="ez-act"><button class="ez-big ez-go" data-ez="src-back">${back}</button></div>`;
+}
+// The check a buyer's guide asks for: what happens when the AI can't find support? Run a made-up quote
+// through the same word-for-word gate every fact passes, live, and show it being thrown out.
+function fakeQuote() {
+  const f = result.findings.find((x) => x.key === "rescission_days") || result.findings.find((x) => x.sources.some((s) => /\d/.test(s.quote)));
+  if (!f) return null;
+  const s = f.sources.find((x) => /\d/.test(x.quote));
+  let quote = s.quote.replace(/\bten \(10\)/i, "fourteen (14)");
+  if (quote === s.quote) quote = s.quote.replace(/\d+/, (n) => String(+n + 4));
+  const r = verifyFact({ docId: s.docId, key: f.key, quote, value: s.value, source: "model" }, docs);
+  return { docId: s.docId, real: s.quote, quote, ok: r.ok };
+}
+function renderCheck() {
+  const fq = fakeQuote(), v = verifyAudit(log), items = byPriority(result.findings);
+  if (fq && !fq.ok && !ezFakeLogged) { ezFakeLogged = true; log_("fact.rejected", { reason: `Check-my-work test: a made-up quote attributed to the ${shortName(origTitle(fq.docId))}` }); }
+  const bad = items.map((f) => `<li><b>${esc(f.label)}</b><div class="vals">${f.sources.map((s) => `${esc(docName(s.docId))}: ${esc(s.display || "see the wording")}`).join(" · ")}</div></li>`).join("");
+  const good = result.passed.map((p) => `<li class="good"><b>${esc(p.label)}</b><div class="vals">${esc(p.detail)}</div></li>`).join("");
+  return `<div class="ez-face">${FACE}<h2 style="margin:0">How you can check my work</h2></div>
+    <p class="lead">You shouldn't take my word for anything. Here is how to check me.</p>
+    <div class="ez-step"><span class="n">1</span><div><h3>Every problem shows the documents' own words</h3>Each quote has a <b>See it in the document</b> link that opens the whole document at that sentence.</div></div>
+    <div class="ez-step"><span class="n">2</span><div><h3>I don't make up quotes</h3>Before I use any figure, I look for its sentence word for word in the document. If it isn't there, I throw it out. Here is that test, run just now:</div></div>
+    ${fq ? `<div class="ez-test"><div class="dn">A made-up quote, said to be from the ${esc(shortName(origTitle(fq.docId)))}</div><div class="dq">“${esc(fq.quote)}”</div>
+      <div class="verdict">${fq.ok ? "Accepted" : "✗ Thrown out. These words are not in the document, so I won't use them."}</div></div>
+      <p class="muted">The real sentence says: “${esc(fq.real)}” Today I read ${result.factsRead} figures, and all ${result.factsAccepted} passed this test.</p>` : ""}
+    <div class="ez-step"><span class="n">3</span><div><h3>Everything I compared</h3>Not only the problems. These are the ${items.length} places the documents disagree and the ${result.passed.length} checks that came out fine.</div></div>
+    <ul class="ez-list">${bad}${good}</ul>
+    <div class="ez-step"><span class="n">4</span><div><h3>What I don't check</h3><ul class="ez-limits">
+      <li>Whether the law I mention is still current. A lawyer confirms every section reference.</li>
+      <li>Anything outside these five documents, such as title or the Tarion register.</li>
+      <li>Whether a figure is fair or sensible, only whether the documents agree.</li></ul></div></div>
+    <div class="ez-step"><span class="n">5</span><div><h3>Every step is recorded</h3>Each thing that happens here is written to a record, and each entry is sealed to the one before it, so a later change would show. <b>${v.ok ? `✓ Record intact, ${v.entries} entries.` : "✗ The record has been altered."}</b> Nothing can be downloaded until a lawyer approves.</div></div>
+    <div class="ez-act"><button class="ez-big ez-go" data-ez="check-back">Go back</button></div>`;
+}
 function ezCount(i, n) {
   const items = easyItems(), raised = items.filter((f) => decisions[f.key] === "raise").length;
   const pop = raised !== ezLetterSeen; ezLetterSeen = raised;
@@ -774,7 +846,7 @@ function renderTrick() {
     const f = t.caught[0];
     return `<div class="ez-caught"><div class="ez-face">${FACE}<h2 style="margin:0">Caught it.</h2></div>
       <div class="ez-say"><p>You changed the ${esc(shortName(origTitle(tg.docId)))} to say <b>${esc(t.tried)}</b>. I read all five documents again and the ${esc(tg.other)} still says <b>${esc(tg.num)}</b>, so I flagged it. It took me ${result.ms < 1 ? "under a thousandth of a second" : `${(result.ms / 1000).toFixed(3)} seconds`}.</p></div>
-      ${f.sources.map((s, k) => `<div class="ez-doc ez-in" style="animation-delay:${0.15 + k * 0.15}s"><div class="dn">${esc(docName(s.docId))}</div><div class="dv">${esc(s.display || "See the wording")}</div><div class="dq">“${highlight(s.quote, f.key)}”</div></div>`).join("")}
+      ${f.sources.map((s, k) => ezCard(s, f.key, k, 0.15, false)).join("")}
       <p class="muted">This is the same check that found the ${result.findings.length - t.caught.length} problems at the start. It compares every figure and date across the package, so it doesn't get tired on page 40.</p></div>
       <div class="ez-act">
       <button class="ez-big ez-go" data-ez="trick-done">Put it back and carry on</button>
@@ -792,6 +864,8 @@ function renderTrick() {
 function screenWords() {
   const n = result.findings.length;
   if (ezTrick) return ezTrick.caught && ezTrick.caught.length ? `Caught it. ${ezTrick.caught[0].summary}` : `Try to trick me. Change the number in the sentence, then press the button and I'll check all five documents again.`;
+  if (ezSrc) { const d = docs.find((x) => x.id === ezSrc.docId); const t = d ? (d.text.split("\n")[ezSrc.line - 1] || "") : ""; return `The ${shortName(origTitle(ezSrc.docId))}, line ${ezSrc.line}. ${t.replace(/[#*|]/g, " ")}`; }
+  if (ezCheck) return `Here is how you can check my work. Every problem shows the documents' own words, and you can open each document at that sentence. I don't make up quotes: if a sentence isn't in the document word for word, I throw it out. I list everything I compared, not only the problems. I don't check whether the law is still current, or anything outside these five documents. And every step is recorded.`;
   if (easyIdx < 0) return `I read the five documents in the Maple Ridge Towers disclosure package. I found ${n} places where they don't agree with each other. I'll show you each one, and you decide what to do about it.`;
   if (easyIdx < n) {
     const f = easyItems()[easyIdx], st = stepFor(result, decisions, f.key);
@@ -826,7 +900,12 @@ function renderEasy() {
   let h = "";
   if (ezTrick) {
     h = renderTrick();
+  } else if (ezSrc && docs.some((d) => d.id === ezSrc.docId)) {
+    h = renderSource();
+  } else if (ezCheck) {
+    h = renderCheck();
   } else if (easyIdx < 0) {
+    ezSrc = null;
     const anim = !ezWelcomed, after = (s) => (anim ? ` ez-in" style="animation-delay:${s}s` : "");
     h = `<div class="ez-face">${FACE}<div><b>Grace</b><br><span class="muted">An AI assistant, not a person</span></div></div>
       <p class="muted">When someone buys a new condo, their lawyer checks that the developer's documents agree with each other. It is slow, careful reading. This is that check, done in seconds, with every finding shown in the documents' own words.</p>
@@ -837,7 +916,7 @@ function renderEasy() {
       <p class="muted${after(2.7)}">About five minutes. Nothing to install, no sign-in. The documents are made up for this demonstration, and nothing you do here is sent anywhere.</p>
       <div class="ez-act${anim ? ` ez-in" style="animation-delay:2.9s` : ""}"><button class="ez-big ez-go" data-ez="next">Show me the first one</button>
       <button class="ez-big ez-alt" data-ez="trick">Or first, try to trick Grace<small>Change a number in a document and watch her catch it</small></button></div>
-      <p style="margin-top:22px"><button class="ez-small" data-ez="big">${document.body.classList.contains("big") ? "Smaller text" : "Larger text"}</button>${readBtn()}${SHAREABLE ? `<button class="ez-small" data-ez="share">Send this to a colleague</button>` : ""}</p>
+      <p style="margin-top:22px"><button class="ez-small" data-ez="check">How can I check Grace's work?</button><button class="ez-small" data-ez="big">${document.body.classList.contains("big") ? "Smaller text" : "Larger text"}</button>${readBtn()}${SHAREABLE ? `<button class="ez-small" data-ez="share">Send this to a colleague</button>` : ""}</p>
       <p class="muted" id="ez-share-box"></p>
       <p class="muted" style="margin-top:28px;border-top:1px solid var(--line);padding-top:14px">Made by XIO AI Inc., Toronto. Grace is an AI assistant. A lawyer makes every decision.</p>`;
     ezWelcomed = true;
@@ -848,7 +927,7 @@ function renderEasy() {
       ${ezFlashMsg ? `<div class="ez-flash" role="status">${esc(ezFlashMsg)}</div>` : ""}
       <h2 class="ez-in">${esc(f.label)}</h2>
       <p>These two documents give different answers:</p>
-      ${f.sources.map((s, k) => `<div class="ez-doc ez-in" style="animation-delay:${0.1 + k * 0.15}s"><div class="dn">${esc(docName(s.docId))}</div><div class="dv">${esc(s.display || "See the wording")}</div><div class="dq">“${highlight(s.quote, f.key)}”</div></div>`).join("")}
+      ${f.sources.map((s, k) => ezCard(s, f.key, k, 0.1)).join("")}
       ${st.note ? `<div class="ez-say ez-in" style="animation-delay:.45s">${MINI()}<p>${esc(st.note)}</p></div>` : ""}
       <div class="ez-why"><b>Why it matters</b>${esc(f.why)}</div>
       ${call ? `<div class="ez-done">You chose: <b>${esc(DECISIONS[call])}</b></div>` : ""}
@@ -872,12 +951,14 @@ function renderEasy() {
       : `<p><b>${approval ? "Something changed since it was approved. Please approve again." : "Type your name to approve it."}</b> Nothing can be downloaded until a lawyer approves.</p>
         <input type="text" id="ez-name" placeholder="Your name" aria-label="Your name" autocomplete="name">
         <button class="ez-big ez-go" data-ez="approve"${p.left ? " disabled" : ""}>Approve</button>`}
-      <p style="margin-top:18px"><button class="ez-small" data-ez="back">Go back</button><button class="ez-small" data-ez="restart">Start again</button><button class="ez-small" data-ez="trick">Try to trick Grace</button>${readBtn()}${SHAREABLE ? `<button class="ez-small" data-ez="share">Send this to a colleague</button>` : ""}</p>
+      <p style="margin-top:18px"><button class="ez-small" data-ez="back">Go back</button><button class="ez-small" data-ez="restart">Start again</button><button class="ez-small" data-ez="trick">Try to trick Grace</button><button class="ez-small" data-ez="check">How can I check Grace's work?</button>${readBtn()}${SHAREABLE ? `<button class="ez-small" data-ez="share">Send this to a colleague</button>` : ""}</p>
       <p class="muted" id="ez-share-box"></p>`;
   }
   ezFlashMsg = "";
   el.innerHTML = `<div class="ez">${h}</div>`;
   el.scrollTop = 0; try { window.scrollTo(0, 0); } catch {}
+  const rd = $("ez-reader"), hit = $("ez-hit");
+  if (rd && hit) rd.scrollTop = Math.max(0, hit.offsetTop - rd.clientHeight / 3);
   if (readOn) readScreen();
 }
 const SHAREABLE = /^https?:$/.test(location.protocol) && MODE === "hosted";
@@ -908,6 +989,11 @@ $("easy").addEventListener("click", (e) => {
   if (a === "trick-again") { const tg = ezTrick.target, from = ezTrick.from; trickRestore(); ezTrick = { target: tg, from }; return renderEasy(); }
   if (a === "trick-done") { trickRestore(); return renderEasy(); }
   if (ezTrick) trickRestore();
+  if (a === "src") { ezSrc = { docId: b.dataset.doc, line: +b.dataset.line, from: easyIdx }; return renderEasy(); }
+  if (a === "src-back") { ezSrc = null; return renderEasy(); }
+  if (a === "check") { ezCheck = true; return renderEasy(); }
+  if (a === "check-back") { ezCheck = false; return renderEasy(); }
+  ezSrc = null; ezCheck = false;
   if (a === "next" || a === "skip") { easyIdx++; return renderEasy(); }
   if (a === "back") { easyIdx = Math.max(-1, easyIdx - 1); return renderEasy(); }
   if (a === "home" || a === "restart") { easyIdx = -1; return renderEasy(); }
@@ -920,7 +1006,7 @@ $("easy").addEventListener("click", (e) => {
   if (a === "ask") { stopReading(); readOn = false; const f = easyItems()[easyIdx]; setMode(false); show("grace"); bubble("u", esc(`Item ${f.number}: ${f.label}`)); graceSay(stepFor(result, decisions, f.key)); setTimeout(() => $("q").focus(), 50); }
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "ez-name") { if (approveAs(e.target.value)) renderEasy(); } if (e.key === "Enter" && e.target.id === "ez-trick") trickCheck(); });
-$("mode-btn").onclick = () => { if (ezTrick) trickRestore(); stopReading(); readOn = false; setMode(!document.body.classList.contains("easy")); };
+$("mode-btn").onclick = () => { if (ezTrick) trickRestore(); ezSrc = null; ezCheck = false; stopReading(); readOn = false; setMode(!document.body.classList.contains("easy")); };
 
 // ---------- start ----------
 $("limit-grace").textContent = LIVE

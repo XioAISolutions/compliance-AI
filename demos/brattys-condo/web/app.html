@@ -773,8 +773,9 @@ function fakeQuote() {
   return { docId: s.docId, real: s.quote, quote, ok: r.ok };
 }
 function renderCheck() {
-  const fq = fakeQuote(), v = verifyAudit(log), items = byPriority(result.findings);
+  const fq = fakeQuote(), items = byPriority(result.findings);
   if (fq && !fq.ok && !ezFakeLogged) { ezFakeLogged = true; log_("fact.rejected", { reason: `Check-my-work test: a made-up quote attributed to the ${shortName(origTitle(fq.docId))}` }); }
+  const v = verifyAudit(log);
   const bad = items.map((f) => `<li><b>${esc(f.label)}</b><div class="vals">${f.sources.map((s) => `${esc(docName(s.docId))}: ${esc(s.display || "see the wording")}`).join(" · ")}</div></li>`).join("");
   const good = result.passed.map((p) => `<li class="good"><b>${esc(p.label)}</b><div class="vals">${esc(p.detail)}</div></li>`).join("");
   return `<div class="ez-face">${FACE}<h2 style="margin:0">How you can check my work</h2></div>
@@ -790,7 +791,7 @@ function renderCheck() {
       <li>Whether the law I mention is still current. A lawyer confirms every section reference.</li>
       <li>Anything outside these five documents, such as title or the Tarion register.</li>
       <li>Whether a figure is fair or sensible, only whether the documents agree.</li></ul></div></div>
-    <div class="ez-step"><span class="n">5</span><div><h3>Every step is recorded</h3>Each thing that happens here is written to a record, and each entry is sealed to the one before it, so a later change would show. <b>${v.ok ? `✓ Record intact, ${v.entries} entries.` : "✗ The record has been altered."}</b> Nothing can be downloaded until a lawyer approves.</div></div>
+    <div class="ez-step"><span class="n">5</span><div><h3>Every step is recorded</h3>Each thing that happens here is written to a record, and each entry is sealed to the one before it, so a later change would show. <b>${v.ok ? `✓ Record intact, ${v.entries} ${v.entries === 1 ? "entry" : "entries"}.` : "✗ The record has been altered."}</b> Nothing can be downloaded until a lawyer approves.</div></div>
     <div class="ez-act"><button class="ez-big ez-go" data-ez="check-back">Go back</button></div>`;
 }
 function ezCount(i, n) {

@@ -5,7 +5,10 @@
 <meta http-equiv="Content-Security-Policy" content="__CSP__">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
-<title>Maple Ridge Towers: review with Grace</title>
+<title>Grace: condo disclosure check (demo)</title>
+<meta name="description" content="A five-minute demo: Grace reads a condo disclosure package, shows where the documents disagree, and writes the letter for a lawyer to approve. Fictional documents, nothing to install.">
+<link rel="icon" href="__FACE__">
+<!--OG-->
 <style>
   :root { --ink:#1b2130; --muted:#5d6678; --line:#e1e5ec; --bg:#f4f6f9; --card:#fff; --accent:#0a7470; --accent2:#e3f2f1; --navy:#14213d;
           --high:#a4262c; --med:#a15c00; --ok:#1e6b3a; --okbg:#e7f3eb; --warnbg:#fdf1e4; --hl:#fff1bf; }
@@ -685,12 +688,15 @@ function renderEasy() {
   let h = "";
   if (easyIdx < 0) {
     h = `<div class="ez-face">${FACE}<div><b>Grace</b><br><span class="muted">An AI assistant, not a person</span></div></div>
+      <p class="muted">When someone buys a new condo, their lawyer checks that the developer's documents agree with each other. It is slow, careful reading. This is that check, done in seconds, with every finding shown in the documents' own words.</p>
       <h1>I read the five documents in the Maple Ridge Towers disclosure package.</h1>
       <p class="lead">I found <b>${n} places where they don't agree with each other.</b></p>
       <p>I'll show you each one, with the exact sentences side by side. You decide what to do about it. At the end I write the letter to the developer's lawyer for you to approve.</p>
-      <p class="muted">The documents are made up for this demonstration. Nothing you do here is sent anywhere.</p>
+      <p class="muted">About five minutes. Nothing to install, no sign-in. The documents are made up for this demonstration, and nothing you do here is sent anywhere.</p>
       <button class="ez-big ez-go" data-ez="next">Show me the first one</button>
-      <p style="margin-top:22px"><button class="ez-small" data-ez="big">${document.body.classList.contains("big") ? "Smaller text" : "Larger text"}</button></p>`;
+      <p style="margin-top:22px"><button class="ez-small" data-ez="big">${document.body.classList.contains("big") ? "Smaller text" : "Larger text"}</button>${SHAREABLE ? `<button class="ez-small" data-ez="share">Send this to a colleague</button>` : ""}</p>
+      <p class="muted" id="ez-share-box"></p>
+      <p class="muted" style="margin-top:28px;border-top:1px solid var(--line);padding-top:14px">Made by XIO AI Inc., Toronto. Grace is an AI assistant. A lawyer makes every decision.</p>`;
   } else if (easyIdx < n) {
     const f = items[easyIdx], call = decisions[f.key];
     const st = stepFor(result, decisions, f.key);
@@ -721,10 +727,21 @@ function renderEasy() {
       : `<p><b>${approval ? "Something changed since it was approved. Please approve again." : "Type your name to approve it."}</b> Nothing can be downloaded until a lawyer approves.</p>
         <input type="text" id="ez-name" placeholder="Your name" aria-label="Your name" autocomplete="name">
         <button class="ez-big ez-go" data-ez="approve"${p.left ? " disabled" : ""}>Approve</button>`}
-      <p style="margin-top:18px"><button class="ez-small" data-ez="back">Go back</button><button class="ez-small" data-ez="restart">Start again</button></p>`;
+      <p style="margin-top:18px"><button class="ez-small" data-ez="back">Go back</button><button class="ez-small" data-ez="restart">Start again</button>${SHAREABLE ? `<button class="ez-small" data-ez="share">Send this to a colleague</button>` : ""}</p>
+      <p class="muted" id="ez-share-box"></p>`;
   }
   el.innerHTML = `<div class="ez">${h}</div>`;
   el.scrollTop = 0; try { window.scrollTo(0, 0); } catch {}
+}
+const SHAREABLE = /^https?:$/.test(location.protocol) && MODE === "hosted";
+const SHARE_TEXT = "A five-minute demo: Grace checks a condo disclosure package, shows where the documents disagree, and writes the letter for a lawyer to approve. Fictional documents, nothing to install, no sign-in.";
+async function shareLink() {
+  const url = location.origin + "/";
+  if (navigator.share) { try { await navigator.share({ title: "Grace: condo disclosure check (demo)", text: SHARE_TEXT, url }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
+  let ok = false; try { await navigator.clipboard.writeText(SHARE_TEXT + "\n\n" + url); ok = true; } catch {}
+  const box = $("ez-share-box");
+  if (box) box.innerHTML = ok ? `Copied. Paste it into an email or a Teams message. The link is <b>${esc(url)}</b>` : `Copy this link and send it: <b>${esc(url)}</b>`;
+  if (ok) toast("Link copied");
 }
 function easyDecide(call) {
   const f = easyItems()[easyIdx]; if (!f) return;
@@ -741,6 +758,7 @@ $("easy").addEventListener("click", (e) => {
   if (a === "home" || a === "restart") { easyIdx = -1; return renderEasy(); }
   if (a === "big") { document.body.classList.toggle("big"); return renderEasy(); }
   if (a === "raise" || a === "note") return easyDecide(a);
+  if (a === "share") return shareLink();
   if (a === "first-open") { const items = easyItems(); easyIdx = items.findIndex((f) => !decisions[f.key]); return renderEasy(); }
   if (a === "approve") { const inp = $("ez-name"); if (!approveAs(inp.value)) { inp.focus(); return; } return renderEasy(); }
   if (a.startsWith("dl-")) { download(a.slice(3)); return; }

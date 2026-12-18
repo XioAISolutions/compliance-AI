@@ -7,6 +7,7 @@
 // Without them the page is fully static and blocked from making any request.
 // Fictional documents only; nothing is stored.
 import { createServer } from "node:http";
+import { readFileSync } from "node:fs";
 import Anthropic from "@anthropic-ai/sdk";
 import { render } from "./scripts/render.mjs";
 import { loadPackage } from "./engine/load.mjs";
@@ -22,6 +23,23 @@ const ORIGINALS = loadPackage(new URL("./docs/maple-ridge", import.meta.url).pat
 const client = LIVE ? new Anthropic({ timeout: 45_000, maxRetries: 1 }) : null;
 
 const page = render("hosted", { live: LIVE, voice: VOICE });
+const OG_PNG = readFileSync(new URL("./web/assets/og.png", import.meta.url));
+// Link preview for Outlook, Teams, Slack and iMessage. The host only fills meta tags, and is checked first.
+function pageFor(req) {
+  const host = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim();
+  if (!/^[a-z0-9.-]+(:\d{2,5})?$/i.test(host)) return page;
+  const origin = `https://${host}`;
+  const t = "Grace: condo disclosure check (5-minute demo)";
+  const d = "Five condo documents, twelve places they don't agree. See each one side by side, decide, and get the letter written for you. Fictional documents, nothing to install, no sign-in.";
+  return page.replace("<!--OG-->", [
+    `<meta property="og:type" content="website">`, `<meta property="og:site_name" content="XIO AI">`,
+    `<meta property="og:title" content="${t}">`, `<meta property="og:description" content="${d}">`,
+    `<meta property="og:url" content="${origin}/">`, `<meta property="og:image" content="${origin}/og.png">`,
+    `<meta property="og:image:width" content="1200">`, `<meta property="og:image:height" content="630">`,
+    `<meta property="og:image:alt" content="Grace, an AI assistant, beside the words: Five condo documents. Twelve places they don't agree.">`,
+    `<meta name="twitter:card" content="summary_large_image">`,
+  ].join("\n"));
+}
 const connect = LIVE || VOICE ? "'self'" : "'none'";
 const CSP = `default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src ${connect}; img-src data:; media-src blob: data:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`;
 
@@ -76,6 +94,7 @@ createServer(async (req, res) => {
     }
 
     if (req.method !== "GET" && req.method !== "HEAD") { res.writeHead(405); return res.end(); }
+    if (path === "/og.png") { res.writeHead(200, { "content-type": "image/png", "cache-control": "public, max-age=86400" }); return res.end(req.method === "HEAD" ? undefined : OG_PNG); }
     if (path !== "/" && path !== "/index.html") { res.writeHead(302, { location: "/" }); return res.end(); }
     res.writeHead(200, {
       "content-type": "text/html; charset=utf-8",
@@ -86,7 +105,7 @@ createServer(async (req, res) => {
       "permissions-policy": "microphone=(self), camera=(), geolocation=()",
       "cache-control": "no-store",
     });
-    res.end(req.method === "HEAD" ? undefined : page);
+    res.end(req.method === "HEAD" ? undefined : pageFor(req));
   } catch (e) {
     console.error(path, e && e.message);
     if (!res.headersSent) json(res, 500, { error: "Something went wrong on the server." });

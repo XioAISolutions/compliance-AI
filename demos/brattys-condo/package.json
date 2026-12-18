@@ -7,6 +7,7 @@
   "scripts": {
     "eval": "node eval.mjs",
     "build": "node scripts/build-sendable.mjs",
-    "start": "node server.mjs"
+    "start": "node hosted.mjs",
+    "start:local": "node server.mjs"
   }
 }

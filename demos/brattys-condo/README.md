@@ -43,3 +43,11 @@ The eval checks: 12/12 caught with no extras; every quote verbatim; zero finding
 - The built-in reader is written for this package's wording. Real packages need the local model, and the model path has only been tested here against a stand-in model; run `node eval.mjs --model qwen3.8:27b` on the 4090 before relying on it.
 - It checks consistency between documents and one statutory period. It is not a full review against the Condominium Act, 1998, and it gives no legal advice.
 - The s. 73 note should be confirmed against the current statute by counsel.
+
+## Sharing a link (hosted)
+
+`node hosted.mjs` (the `start` script) serves the same page on `0.0.0.0:$PORT` for a host such as Railway.
+The documents are fictional, the check runs in the visitor's browser, and the page's
+Content-Security-Policy (`connect-src 'none'`) blocks it from sending anything anywhere.
+There is no AI model, no upload and no stored data on the hosted server. `/health` returns `ok`.
+The local-model version stays `npm run start:local` on the firm's own machine.

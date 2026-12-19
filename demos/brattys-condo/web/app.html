@@ -309,6 +309,7 @@
 </div>
 <div id="print" aria-hidden="true"></div>
 <audio id="player" hidden></audio>
+<input type="file" id="rules-file" accept=".json,application/json" hidden>
 
 <script>
 __ENGINE__
@@ -320,7 +321,7 @@ const NET = LIVE || VOICE || MODE === "server";
 
 let docs = ORIGINAL_DOCS.map((d) => ({ ...d }));
 let currentDoc = docs[0].id;
-let rules = SAMPLE_CHECKLIST.map((r) => ({ ...r }));
+let rules = SAMPLE_CHECKLIST.map((r) => ({ ...r })), rulesFrom = "", ezRulesMsg = "";
 let result = null, approval = null, decisions = {}, editing = false, currentStep = null, voiceOn = false, exKind = null;
 const imported = {};
 const history = [];
@@ -346,7 +347,7 @@ function highlight(quote, key) {
 }
 const quoteBtn = (docId, line, quote, key) => `<button class="q" data-doc="${esc(docId)}" data-line="${line}"><small>${esc(docName(docId))}, line ${line}</small><span>${highlight(quote, key)}</span></button>`;
 
-const LABEL = { "check.run": "Check run", "report.approved": "Report approved", "fact.rejected": "Made-up quote rejected", "document.edited": "Document edited", "document.imported": "Own file read in this browser", "item.decided": "Lawyer's call", "export.downloaded": "Exported", "export.copied": "Copied", "grace.live": "Grace answered with checked quotes", "model.read": "Local AI read the documents", "checklist.changed": "Firm checklist changed" };
+const LABEL = { "check.run": "Check run", "report.approved": "Report approved", "fact.rejected": "Made-up quote rejected", "document.edited": "Document edited", "document.imported": "Own file read in this browser", "item.decided": "Lawyer's call", "export.downloaded": "Exported", "export.copied": "Copied", "grace.live": "Grace answered with checked quotes", "model.read": "Local AI read the documents", "checklist.changed": "Firm checklist changed", "checklist.saved": "Firm checklist downloaded", "checklist.loaded": "Firm checklist opened from a file" };
 function log_(type, data) { appendAudit(log, type, data); renderAudit(); if (MODE === "server") fetch("/api/audit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(log[log.length - 1]) }).catch(() => {}); }
 function renderAudit() {
   const v = verifyAudit(log);
@@ -824,7 +825,9 @@ function renderRules() {
     <h2 class="ez-in">Your firm's own checklist</h2>
     <p>These are rules your firm sets once, and I check every package against them. ${cl.length ? (bad.length ? `<b>${bad.length} of ${cl.length} are not met.</b>` : `<b>All ${cl.length} are met.</b>`) : "No rules are set yet."}</p>
     <ul class="ez-rules">${li}</ul>
-    <p class="muted">These are sample rules for the demonstration. <button class="ez-small" data-ez="rules-edit">Change the rules</button></p>
+    ${ezRulesMsg ? `<div class="${ezRulesMsg.startsWith("✗") ? "ez-why" : "ez-flash"}" role="status">${esc(ezRulesMsg)}</div>` : ""}
+    <p class="muted">${rulesFrom ? `These are the rules from your file ${esc(rulesFrom)}.` : "These are sample rules for the demonstration."} Download them to keep them, and open the file next time.</p>
+    <p><button class="ez-small" data-ez="rules-edit">Change the rules</button><button class="ez-small" data-ez="rules-download">Download these rules</button><button class="ez-small" data-ez="rules-open">Open rules I saved before</button></p>
     ${call ? `<div class="ez-done">You chose: <b>${call === "raise" ? "Put them on the fix list" : "Note it on the file"}</b></div>` : ""}
     <p style="margin-top:4px"><button class="ez-small" data-ez="back">Go back</button>${call ? `<button class="ez-small" data-ez="skip">Keep my choice and go on</button>` : ""}${readBtn()}</p>
     <div class="ez-act">${bad.length ? `<p>What would you like to do?</p>
@@ -1046,6 +1049,35 @@ async function shareLink() {
   if (box) box.innerHTML = ok ? `Copied. Paste it into an email or a Teams message. The link is <b>${esc(url)}</b>` : `Copy this link and send it: <b>${esc(url)}</b>`;
   if (ok) toast("Link copied");
 }
+function downloadRules() {
+  const blob = new Blob([rulesFile(rules, ORIGINAL_DOCS)], { type: "application/json" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "Firm checklist - Grace.json";
+  document.body.appendChild(a); try { a.click(); } catch {} a.remove();
+  log_("checklist.saved", { reason: `${rules.length} rules` });
+  ezRulesMsg = "✓ Downloaded. Keep the file, and open it here next time to use these rules again.";
+  renderEasy(); ezRulesMsg = "";
+}
+// The file is read in this browser only. readRulesFile accepts known figures, comparisons and documents, and plain wording.
+function openRulesText(text, name) {
+  const r = readRulesFile(text, ORIGINAL_DOCS);
+  if (!r.ok) { ezRulesMsg = `✗ ${r.reason} Nothing changed.`; renderEasy(); ezRulesMsg = ""; return false; }
+  const wasApproved = unlocked();
+  rules = r.rules; rulesFrom = String(name || "").slice(0, 80);
+  log_("checklist.loaded", { reason: `${rules.length} rules from ${rulesFrom || "a file"}` });
+  run("Firm checklist opened from a file");
+  const bad = (result.checklist || []).filter((c) => c.status !== "met").length;
+  ezRulesMsg = `✓ Opened ${rules.length} rules${r.saved ? ` saved on ${r.saved}` : ""}. I checked all five documents again: ${bad} not met.${wasApproved ? " Downloads are locked until a lawyer approves again." : ""}`;
+  ezRulesEdit = null; ezSrc = null; ezCheck = false; easyIdx = result.findings.length;
+  if (!document.body.classList.contains("easy")) setMode(true); else renderEasy();
+  ezRulesMsg = "";
+  return true;
+}
+$("rules-file").addEventListener("change", () => {
+  const f = $("rules-file").files[0]; $("rules-file").value = "";
+  if (!f) return;
+  if (f.size > 200000) { ezRulesMsg = "✗ That file is too big to be a saved checklist. Nothing changed."; renderEasy(); ezRulesMsg = ""; return; }
+  const rd = new FileReader(); rd.onload = () => openRulesText(String(rd.result || ""), f.name); rd.readAsText(f);
+});
 function saveRules() {
   readRuleInputs();
   const d = ezRulesEdit.draft;
@@ -1086,6 +1118,8 @@ $("easy").addEventListener("click", (e) => {
   if (a === "rule-add") { readRuleInputs(); const w = $("rule-new-words").value.trim(); if (!w) { ezRulesEdit.msg = "Type the words the document must say, then press Add."; return renderEasy(); } ezRulesEdit.draft.push({ id: "u" + Date.now().toString(36), kind: "words", doc: $("rule-new-doc").value, words: w.slice(0, 120) }); ezRulesEdit.msg = ""; return renderEasy(); }
   if (a === "rules-save") return saveRules();
   if (a === "rules-cancel") { ezRulesEdit = null; return renderEasy(); }
+  if (a === "rules-download") return downloadRules();
+  if (a === "rules-open") { const inp = $("rules-file"); inp.value = ""; inp.click(); return; }
   if (a === "rules-edit") { ezRulesEdit = { draft: rules.map((r) => ({ ...r })), msg: "" }; return renderEasy(); }
   if (a === "rules") { ezSrc = null; ezCheck = false; easyIdx = n; return renderEasy(); }
   if (a === "rules-fix" || a === "rules-note") { decisions.checklist = a === "rules-fix" ? "raise" : "note"; log_("item.decided", { reason: `Firm checklist: ${a === "rules-fix" ? "put the rules not met on the fix list" : "note on file"}` }); renderIssues(); renderSheet(); ezFlashMsg = ""; easyIdx = n + 1; return renderEasy(); }

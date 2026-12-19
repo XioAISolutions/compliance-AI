@@ -79,6 +79,11 @@ screen; the change re-runs the check, goes in the activity record, and changes t
 so an earlier sign-off no longer matches. The checklist also appears in the full view, the memo, the
 print pack and an Excel sheet, and Grace answers "does it meet our checklist?".
 
+The firm keeps its checklist as a small file: "Download these rules" saves `Firm checklist - Grace.json`,
+and "Open rules I saved before" reads it back in the browser (nothing is stored online). A file is
+checked rule by rule before use (`readRulesFile`): only known figures, comparisons and documents, and
+plain wording of up to 120 characters, at most 50 rules; anything else is refused and nothing changes.
+
 ## Sharing a link (hosted)
 
 `node hosted.mjs` (the `start` script) serves the page on `0.0.0.0:$PORT` for a host such as Railway.

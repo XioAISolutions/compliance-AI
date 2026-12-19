@@ -344,6 +344,45 @@ export function ruleLabel(rule, docs = []) {
   return `The ${d ? shortName(docTitle(d)) : "document"} must say “${rule.words}”`;
 }
 
+// Saving and loading the firm's checklist as a small file the firm keeps. A loaded file is
+// checked rule by rule: only known figures, comparisons, documents and plain wording get in.
+export const RULES_FILE_KIND = "grace-firm-checklist";
+export function rulesFile(rules, docs = [], now = new Date().toISOString()) {
+  return JSON.stringify({
+    kind: RULES_FILE_KIND, version: 1, saved: now,
+    note: "Your firm's checklist for Grace. Open it on the checklist screen to use these rules again.",
+    rules: rules.map((r) => ({ label: ruleLabel(r, docs), ...Object.fromEntries(Object.entries(r).filter(([k]) => k !== "id")) })),
+  }, null, 2);
+}
+export function readRulesFile(text, docs = []) {
+  const no = (reason) => ({ ok: false, reason });
+  let data;
+  try { data = JSON.parse(String(text).replace(/^\uFEFF/, "")); } catch { return no("This file isn't a saved Grace checklist."); }
+  if (!data || data.kind !== RULES_FILE_KIND || !Array.isArray(data.rules)) return no("This file isn't a saved Grace checklist.");
+  if (data.rules.length > 50) return no("A checklist can have at most 50 rules.");
+  const own = (o, k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(o, k);
+  const num = (n) => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 1e9;
+  const rules = [];
+  for (const [i, r] of data.rules.entries()) {
+    const at = `Rule ${i + 1} in the file can't be used`;
+    if (!r || typeof r !== "object") return no(`${at}.`);
+    const id = `f${i + 1}`;
+    if (r.kind === "value") {
+      if (!own(RULE_FACTS, r.fact) || !own(OP_WORD, r.op) || !num(r.n)) return no(`${at}: I don't know that figure or comparison.`);
+      rules.push({ id, kind: "value", fact: r.fact, op: r.op, n: r.n });
+    } else if (r.kind === "ratio") {
+      if (!own(RULE_RATIOS, r.ratio) || !own(OP_WORD, r.op) || !num(r.n)) return no(`${at}: I don't know that figure or comparison.`);
+      rules.push({ id, kind: "ratio", ratio: r.ratio, op: r.op, n: r.n });
+    } else if (r.kind === "words") {
+      const words = typeof r.words === "string" ? r.words.replace(/\s+/g, " ").trim() : "";
+      if (!docs.some((d) => d.id === r.doc)) return no(`${at}: that document isn't in this package.`);
+      if (!words || words.length > 120) return no(`${at}: the wording is empty or too long.`);
+      rules.push({ id, kind: "words", doc: r.doc, words });
+    } else return no(`${at}.`);
+  }
+  return { ok: true, rules, saved: typeof data.saved === "string" ? data.saved.slice(0, 10) : "" };
+}
+
 const meets = (v, op, n) => (op === "=" ? v === n : op === "<=" ? v <= n : v >= n);
 const norm = (t) => t.toLowerCase().replace(/\s+/g, " ");
 

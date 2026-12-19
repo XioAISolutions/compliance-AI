@@ -130,6 +130,15 @@ check(!verifyAudit(log).ok && verifyAudit(log).brokenAt === 2, "Changing an old 
   check(/Firm checklist: rules not met/.test(requisitionLetter(r, null, { ...calls })) && !/Firm checklist/.test(requisitionLetter(r, null, { ...calls, checklist: "note" })), "Checklist goes on the fix list unless the lawyer notes it on file");
   const r2 = runCheck(dirty, undefined, cl.length ? [{ id: "x", kind: "value", fact: "rescission_days", op: "=", n: 7 }] : []);
   check(r2.checklist.length === 1 && r2.checklist[0].status === "not_met" && reportHash(r2) !== reportHash(r), "A changed checklist re-checks and changes the report fingerprint");
+  const { rulesFile, readRulesFile, SAMPLE_CHECKLIST } = await import("./engine/engine.mjs");
+  const edited = SAMPLE_CHECKLIST.map((x) => (x.id === "r3" ? { ...x, n: 9 } : x)).concat([{ id: "u1", kind: "words", doc: "04-agreement-of-purchase-and-sale", words: "Purchase Price" }]);
+  const back = readRulesFile(rulesFile(edited, dirty), dirty);
+  check(back.ok && back.rules.length === 8 && back.rules[2].n === 9 && back.rules[7].words === "Purchase Price", "A saved checklist file opens back to the same rules");
+  check(!readRulesFile("not json", dirty).ok && !readRulesFile(JSON.stringify({ kind: "something-else", rules: [] }), dirty).ok, "A file that isn't a saved checklist is refused");
+  const tampered = JSON.parse(rulesFile(edited, dirty)); tampered.rules[0].fact = "constructor";
+  const tampered2 = JSON.parse(rulesFile(edited, dirty)); tampered2.rules[1].op = "constructor";
+  check(!readRulesFile(JSON.stringify(tampered), dirty).ok && !readRulesFile(JSON.stringify(tampered2), dirty).ok, "A checklist file with an unknown figure or comparison is refused");
+  check(!readRulesFile(JSON.stringify({ kind: "grace-firm-checklist", rules: [{ kind: "words", doc: "99-other", words: "x" }] }), dirty).ok, "A checklist file naming a document outside the package is refused");
 }
 
 console.log(`\n${failures === 0 ? "ALL CHECKS PASSED" : `${failures} CHECK(S) FAILED`}`);

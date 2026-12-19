@@ -84,6 +84,19 @@ and "Open rules I saved before" reads it back in the browser (nothing is stored 
 checked rule by rule before use (`readRulesFile`): only known figures, comparisons and documents, and
 plain wording of up to 120 characters, at most 50 rules; anything else is refused and nothing changes.
 
+### Checking a revised version
+
+"Check a revised version" compares a revised document with the current one, the job a developer's
+lawyer does before sending buyers a revised disclosure statement. `compareVersions` (`engine/engine.mjs`)
+diffs line by line, marks the words that changed, labels each change (figure changed, wording changed,
+new sentence, removed), and re-runs the whole check to show which disagreements the revision creates,
+fixes or changes, and which checklist rules flip. The sample revision
+(`docs/revisions/01-disclosure-statement-revised.md`) has six changes: visitor parking 24 to 18 (a new
+disagreement with the declaration), the Unit 1204 fee brought in line with the budget (a fix), a later
+occupancy date, a new "held in trust" sentence, and two wording edits. A lawyer can also open their own
+revised Word or text file, read in the browser only. Grace says that whether a change is material is the
+lawyer's call. "Use the revised version in the review" swaps it in and re-checks; both steps are recorded.
+
 ## Sharing a link (hosted)
 
 `node hosted.mjs` (the `start` script) serves the page on `0.0.0.0:$PORT` for a host such as Railway.

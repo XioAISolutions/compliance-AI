@@ -426,6 +426,82 @@ export function runChecklist(docs, rules = SAMPLE_CHECKLIST, facts = []) {
 }
 
 // ---------------------------------------------------------------------------
+// Comparing a revised document with the version buyers already have.
+// Lists every changed line, says which change a figure, and re-runs the whole
+// check to show which disagreements a revision creates, fixes or changes.
+// Whether a change is material is the lawyer's call.
+// ---------------------------------------------------------------------------
+
+function lcsPairs(a, b) {
+  const n = a.length, m = b.length;
+  const dp = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  const ops = []; let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (a[i] === b[j]) { ops.push(["=", i, j]); i++; j++; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) { ops.push(["-", i, -1]); i++; }
+    else { ops.push(["+", -1, j]); j++; }
+  }
+  while (i < n) ops.push(["-", i++, -1]);
+  while (j < m) ops.push(["+", -1, j++]);
+  return ops;
+}
+const NUMS = /\$[\d,]+(?:\.\d+)?|\d[\d,]*(?:\.\d+)?%?|\b(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, \d{4}/g;
+function lineFigures(line) {
+  const out = [];
+  for (const type of FACT_TYPES) for (const p of type.patterns) {
+    const m = line.match(new RegExp(p, "i"));
+    if (m) out.push({ key: type.key, label: type.label, value: parseValue(type.kind, m.groups.v), display: displayValue(type.kind, parseValue(type.kind, m.groups.v)) });
+  }
+  return out;
+}
+// Word-level difference inside a changed line: [{t, ch}] for the before and after text.
+export function wordDiff(before, after) {
+  const A = before.split(/(\s+)/), B = after.split(/(\s+)/);
+  const ops = lcsPairs(A, B), x = [], y = [];
+  for (const [o, i, j] of ops) { if (o === "=") { x.push({ t: A[i] }); y.push({ t: B[j] }); } else if (o === "-") x.push({ t: A[i], ch: true }); else y.push({ t: B[j], ch: true }); }
+  return { before: x, after: y };
+}
+
+export function compareVersions(docs, docId, newText, rules = SAMPLE_CHECKLIST) {
+  const doc = docs.find((d) => d.id === docId);
+  if (!doc) return null;
+  const A = doc.text.replace(/\r\n?/g, "\n").split("\n"), B = String(newText).replace(/\r\n?/g, "\n").split("\n");
+  const ops = lcsPairs(A, B);
+  const changes = [];
+  let k = 0;
+  while (k < ops.length) {
+    if (ops[k][0] === "=") { k++; continue; }
+    const del = [], add = [];
+    while (k < ops.length && ops[k][0] !== "=") { if (ops[k][0] === "-") del.push(ops[k][1]); else add.push(ops[k][2]); k++; }
+    const dl = del.filter((i) => A[i].trim()), al = add.filter((j) => B[j].trim());
+    const n = Math.max(dl.length, al.length);
+    for (let q = 0; q < n; q++) {
+      const i = dl[q], j = al[q];
+      const before = i === undefined ? null : { line: i + 1, text: A[i].trim() };
+      const after = j === undefined ? null : { line: j + 1, text: B[j].trim() };
+      if (before && after && before.text === after.text) continue;
+      const fb = before ? lineFigures(before.text) : [], fa = after ? lineFigures(after.text) : [];
+      const figures = [];
+      for (const f of fb) { const g = fa.find((x) => x.key === f.key); if (!g || g.value !== f.value) figures.push({ label: f.label, before: f.display, after: g ? g.display : "removed" }); }
+      for (const g of fa) if (!fb.some((f) => f.key === g.key)) figures.push({ label: g.label, before: "not stated", after: g.display });
+      const numsChanged = String((before && before.text.match(NUMS)) || []) !== String((after && after.text.match(NUMS)) || []);
+      const kind = !before ? "added" : !after ? "removed" : figures.length || numsChanged ? "figure" : "wording";
+      changes.push({ kind, before, after, figures, words: before && after ? wordDiff(before.text, after.text) : null });
+    }
+  }
+  const was = runCheck(docs, undefined, rules);
+  const next = runCheck(docs.map((d) => (d.id === docId ? { ...d, text: String(newText) } : d)), undefined, rules);
+  const touches = (f) => f.sources.some((s) => s.docId === docId);
+  const created = next.findings.filter((f) => !was.findings.some((g) => g.key === f.key));
+  const fixed = was.findings.filter((f) => touches(f) && !next.findings.some((g) => g.key === f.key));
+  const altered = next.findings.filter((f) => { const g = was.findings.find((x) => x.key === f.key); return g && g.summary !== f.summary; });
+  const clBefore = Object.fromEntries((was.checklist || []).map((c) => [c.id, c.status]));
+  const checklist = (next.checklist || []).filter((c) => clBefore[c.id] && clBefore[c.id] !== c.status).map((c) => ({ label: c.label, before: clBefore[c.id], after: c.status }));
+  return { docId, docTitle: docTitle(doc), changes, created, fixed, altered, checklist, before: was.findings.length, after: next.findings.length };
+}
+
+// ---------------------------------------------------------------------------
 // One call: read, verify, compare.
 // ---------------------------------------------------------------------------
 

@@ -139,6 +139,12 @@ check(!verifyAudit(log).ok && verifyAudit(log).brokenAt === 2, "Changing an old 
   const tampered2 = JSON.parse(rulesFile(edited, dirty)); tampered2.rules[1].op = "constructor";
   check(!readRulesFile(JSON.stringify(tampered), dirty).ok && !readRulesFile(JSON.stringify(tampered2), dirty).ok, "A checklist file with an unknown figure or comparison is refused");
   check(!readRulesFile(JSON.stringify({ kind: "grace-firm-checklist", rules: [{ kind: "words", doc: "99-other", words: "x" }] }), dirty).ok, "A checklist file naming a document outside the package is refused");
+  const { compareVersions } = await import("./engine/engine.mjs");
+  const revised = readFileSync(new URL("./docs/revisions/01-disclosure-statement-revised.md", import.meta.url), "utf8");
+  const cv = compareVersions(dirty, "01-disclosure-statement", revised);
+  check(cv.changes.length === 6 && cv.changes.filter((c) => c.kind === "figure").length === 3 && cv.changes.filter((c) => c.kind === "added").length === 1, "Revised statement: all 6 changes found, 3 of them figures", cv.changes.map((c) => c.kind).join(","));
+  check(cv.created.map((f) => f.key).join() === "visitor_parking" && cv.fixed.map((f) => f.key).join() === "unit_fee:1204" && cv.altered.map((f) => f.key).join() === "occupancy_first", "Revision effects: creates visitor parking, fixes the unit fee, changes the occupancy date");
+  check(compareVersions(dirty, "01-disclosure-statement", dirty[0].text).changes.length === 0, "An unchanged document shows no changes");
 }
 
 console.log(`\n${failures === 0 ? "ALL CHECKS PASSED" : `${failures} CHECK(S) FAILED`}`);

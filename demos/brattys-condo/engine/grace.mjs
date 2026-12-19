@@ -176,6 +176,10 @@ export function ask(question, state) {
     };
   }
 
+  if (/revis|material change|amended|new version|compare (two |the )?versions|what changed/.test(q)) {
+    return { kind: "revision", text: "I can compare a revised document with the version buyers have. I list every changed line, say which change a figure, and check all five documents again to show which disagreements the revision creates or fixes. Whether a change is material under section 74 of the Condominium Act, 1998 is the lawyer's call. In the simple view, tap Check a revised version.", chips: chips() };
+  }
+
   if (/advice|material|should (we|i|the purchaser)|is (this|it) (ok|okay|fine|a problem|serious)|legal opinion/.test(q)) {
     return { kind: "advice", text: "That's a call for the lawyer on the file. I can show you exactly where the documents disagree and which ones affect purchaser rights or money first, but whether a difference is material is your judgment, not mine.", chips: ["What should we fix first?", "Draft the fix list for the drafting team", "Who signs off?"] };
   }

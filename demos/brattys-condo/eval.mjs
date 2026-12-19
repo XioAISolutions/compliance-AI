@@ -139,6 +139,10 @@ check(!verifyAudit(log).ok && verifyAudit(log).brokenAt === 2, "Changing an old 
   const tampered2 = JSON.parse(rulesFile(edited, dirty)); tampered2.rules[1].op = "constructor";
   check(!readRulesFile(JSON.stringify(tampered), dirty).ok && !readRulesFile(JSON.stringify(tampered2), dirty).ok, "A checklist file with an unknown figure or comparison is refused");
   check(!readRulesFile(JSON.stringify({ kind: "grace-firm-checklist", rules: [{ kind: "words", doc: "99-other", words: "x" }] }), dirty).ok, "A checklist file naming a document outside the package is refused");
+  const ti = (r.terms || {}).items || [];
+  check(ti.map((t) => `${t.kind}:${t.term}`).join("|") === "undefined:Balance Due on Closing|schedule:Schedule F|unused:Interim Occupancy Fee", "Defined terms: one undefined term, one missing schedule, one unused definition", ti.map((t) => t.term).join(", "));
+  check(ti.every((t) => dirty.find((d) => d.id === t.docId).text.split("\n")[t.line - 1].trim() === t.quote), "Every defined-terms quote is the exact line it cites");
+  check(/Drafting check: defined terms and schedules/.test(requisitionLetter(r, null, {})) && !/Drafting check/.test(requisitionLetter(r, null, { terms: "note" })), "Defined-terms items go on the fix list unless noted on file");
   const { compareVersions } = await import("./engine/engine.mjs");
   const revised = readFileSync(new URL("./docs/revisions/01-disclosure-statement-revised.md", import.meta.url), "utf8");
   const cv = compareVersions(dirty, "01-disclosure-statement", revised);

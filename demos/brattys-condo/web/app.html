@@ -368,7 +368,7 @@ function renderAudit() {
 function run(why) {
   result = runCheck(docs, undefined, rules);
   log_("check.run", { reason: why, findings: result.findings.length, reportHash: reportHash(result) });
-  for (const k of Object.keys(decisions)) if (k !== "checklist" && !result.findings.some((f) => f.key === k)) delete decisions[k];
+  for (const k of Object.keys(decisions)) if (k !== "checklist" && k !== "terms" && !result.findings.some((f) => f.key === k)) delete decisions[k];
   renderAll();
 }
 function unlocked() { return canExport(result, approval) && approval.decisions === JSON.stringify(decisions); }
@@ -405,6 +405,8 @@ function renderIssues() {
       </div></div>`;
   }).join("") : `<p style="padding:16px">The documents agree on every fact the checker reads.</p>`;
   const cl = result.checklist || [], clBad = cl.filter((c) => c.status !== "met").length;
+  const ti = (result.terms || {}).items || [];
+  if (ti.length) $("view-issues").innerHTML += `<div id="i-terms" style="padding:12px 14px;margin:10px;border:1px solid var(--line);border-radius:10px;background:#fff"><b>Defined terms and schedules: ${ti.length} to look at</b><ul style="margin:8px 0 0;padding-left:18px">${ti.map((x) => `<li>${esc(cap(termText(x)))}.${quoteBtn(x.docId, x.line, x.quote, "")}</li>`).join("")}</ul></div>`;
   if (cl.length) $("view-issues").innerHTML += `<div id="i-checklist" style="padding:12px 14px;margin:10px;border:1px solid var(--line);border-radius:10px;background:#fff"><b>Firm checklist: ${clBad} of ${cl.length} rules not met</b>${decisions.checklist ? ` <span class="pill ${decisions.checklist}">${decisions.checklist === "raise" ? "On the fix list" : "Noted on file"}</span>` : ""}<ul style="margin:8px 0 0;padding-left:18px">${cl.map((c) => `<li>${c.status === "met" ? "✓" : c.status === "missing" ? "Missing:" : "✗"} ${esc(c.label)}. <span class="muted">${esc(c.detail)}</span>${c.sources.filter((x) => !x.ok).map((x) => quoteBtn(x.docId, x.line, x.quote, "")).join("")}</li>`).join("")}</ul></div>`;
 }
 function openIssue(n, scroll = true) {
@@ -631,6 +633,7 @@ function registerSheets() {
     { name: "Issues", columns: [{ header: "Item", width: 6 }, { header: "What disagrees", width: 30 }, { header: "Severity", width: 10 }, { header: "Lawyer's call", width: 28 }, { header: "Document", width: 26 }, { header: "Line", width: 6 }, { header: "Exact wording", width: 70 }, { header: "Figure", width: 16 }, { header: "Why it matters", width: 60 }], rows: registerRows() },
     { name: "Everything compared", columns: [{ header: "Result", width: 12 }, { header: "What was compared", width: 50 }, { header: "What the documents say", width: 90 }], rows: [...byPriority(result.findings).map((f) => ["Disagrees", f.label, f.sources.map((s) => `${docName(s.docId)} (line ${s.line}): ${s.display || s.quote}`).join("; ")]), ...result.passed.map((x) => ["Fine", x.label, x.detail])] },
     { name: "Firm checklist", columns: [{ header: "Result", width: 10 }, { header: "Rule", width: 56 }, { header: "What the documents say", width: 60 }, { header: "Exact wording", width: 90 }], rows: (result.checklist || []).map((c) => [c.status === "met" ? "Met" : c.status === "missing" ? "Missing" : "Not met", c.label, c.detail, c.sources.filter((x) => !x.ok || c.status === "met").map((x) => `${docName(x.docId)}, line ${x.line}: ${x.quote}`).join("; ")]) },
+    { name: "Defined terms", columns: [{ header: "What", width: 30 }, { header: "Term", width: 30 }, { header: "Document", width: 30 }, { header: "Line", width: 6 }, { header: "Exact wording", width: 90 }], rows: ((result.terms || {}).items || []).map((x) => [x.kind === "undefined" ? "Used but not defined" : x.kind === "unused" ? "Defined but not used" : "Schedule not attached", x.term, docName(x.docId), x.line, x.quote]) },
     { name: "Activity record", columns: [{ header: "#", width: 5 }, { header: "Time (UTC)", width: 22 }, { header: "What happened", width: 30 }, { header: "Detail", width: 60 }, { header: "Fingerprint", width: 70 }], rows: log.map((e) => [e.seq, e.ts, LABEL[e.type] || e.type, e.data ? Object.entries(e.data).filter(([k]) => k !== "reportHash").map(([k, v]) => `${k}: ${v}`).join("; ") : "", e.hash]) },
     { name: "Sign-off", columns: [{ header: "Field", width: 24 }, { header: "Value", width: 80 }], rows: [["Approved by", approval ? approval.reviewer : ""], ["Approved at (UTC)", approval ? approval.ts : ""], ["Report fingerprint", reportHash(result)], ["Items", result.findings.length], ["Raise", p.raise], ["Note on file", p.note], ["Documents", "Fictional demonstration data: Maple Ridge Towers"]] },
   ];
@@ -667,6 +670,7 @@ function buildPrint() {
   $("print").innerHTML = `<h1>Maple Ridge Towers: disclosure package review</h1><p>Approved by ${esc(approval.reviewer)} on ${esc(approval.ts.slice(0, 16).replace("T", " "))} UTC. ${result.findings.length} items: ${p.raise} to fix before the package goes out, ${p.note} noted on file. Report fingerprint ${esc(approval.reportHash)}. Fictional demonstration data.</p>
   <h2>Items</h2>${byPriority(result.findings).map((f) => `<div class="item"><b>${f.number}. ${esc(f.label)}</b> (${esc(f.severity)}). Lawyer's call: ${esc(CALL(f.key))}.${f.sources.map((s) => `<blockquote>${esc(docName(s.docId))}, line ${s.line}: “${esc(s.quote)}”</blockquote>`).join("")}<div>Why it matters: ${esc(f.why)}</div></div>`).join("")}
   <h2>Firm checklist</h2>${(result.checklist || []).map((c) => `<div class="item"><b>${c.status === "met" ? "Met" : c.status === "missing" ? "Missing" : "Not met"}: ${esc(c.label)}</b>. ${esc(c.detail)}${c.sources.filter((x) => !x.ok).map((x) => `<blockquote>${esc(docName(x.docId))}, line ${x.line}: “${esc(x.quote)}”</blockquote>`).join("")}</div>`).join("")}
+  <h2>Defined terms and schedules</h2>${((result.terms || {}).items || []).map((x) => `<div class="item"><b>${esc(cap(termText(x)))}</b><blockquote>${esc(docName(x.docId))}, line ${x.line}: “${esc(x.quote)}”</blockquote></div>`).join("") || "<p>Nothing to fix.</p>"}
   <h2 class="pb">Fix list for the drafting team</h2><pre>${esc(requisitionLetter(result, approval, decisions))}</pre>
   <h2 class="pb">Note to the developer</h2><pre>${esc(clientNote(result, approval, decisions))}</pre>
   <h2 class="pb">Activity record</h2><p>${verifyAudit(log).ok ? "Record intact." : "Record altered."}</p><table><tr><th>#</th><th>Time</th><th>What happened</th><th>Fingerprint</th></tr>${log.map((e) => `<tr><td>${e.seq}</td><td>${esc(e.ts)}</td><td>${esc(LABEL[e.type] || e.type)}${e.data && e.data.reason ? `: ${esc(e.data.reason)}` : ""}</td><td>${esc(e.hash.slice(0, 24))}…</td></tr>`).join("")}</table>`;
@@ -938,6 +942,23 @@ $("rev-file").addEventListener("change", async () => {
   try { const { text } = await readUpload(f); if (!text.trim()) throw new Error("I couldn't find any text in that file"); runCompare(ezCompare.docId, text, String(f.name)); }
   catch (e) { ezCompare.msg = `${String(e.message || e).replace(/^./, (c) => c.toUpperCase())}. Nothing changed.`; renderEasy(); }
 });
+// Defined terms and schedules (the Definely idea): found by pattern, each with its line.
+function renderTerms() {
+  const t = result.terms || { items: [], defined: 0 }, items = t.items, call = decisions.terms;
+  const raised = easyItems().filter((f) => decisions[f.key] === "raise").length + (decisions.checklist === "raise" ? (result.checklist || []).filter((c) => c.status !== "met").length : 0);
+  const SHOW = { undefined: "Not defined", unused: "Not used", schedule: "Not attached" };
+  const li = items.map((x, k) => `<li class="${x.kind === "unused" ? "miss" : "bad"}"><span class="mk" aria-hidden="true">${x.kind === "unused" ? "?" : "✗"}</span><div><b>${esc(cap(termText(x)))}</b>${ezCard({ docId: x.docId, line: x.line, quote: x.quote, display: SHOW[x.kind] }, "", k, 0.05)}</div></li>`).join("");
+  return `<div class="ez-count"><span>Last check</span><span class="ez-chip" title="Items on the fix list so far">On the fix list: ${raised}${call === "raise" ? ` + ${items.length}` : ""}</span></div>
+    <h2 class="ez-in">Defined terms and schedules</h2>
+    <p>A buyer's lawyer will notice a capitalized term that is never defined, or a schedule that isn't attached. I checked all five documents. ${items.length ? `<b>${items.length} to look at.</b>` : "<b>Nothing to fix.</b>"}</p>
+    <ul class="ez-rules">${li}<li><span class="mk" aria-hidden="true">✓</span><div><b>${t.defined - items.filter((x) => x.kind === "unused").length} defined terms are defined and used</b><div class="vals">Every other schedule referred to is attached.</div></div></li></ul>
+    <p class="muted">I find these by pattern, so a lawyer should confirm each one.</p>
+    ${call ? `<div class="ez-done">You chose: <b>${call === "raise" ? "Put them on the fix list" : "Note it on the file"}</b></div>` : ""}
+    <p style="margin-top:4px"><button class="ez-small" data-ez="back">Go back</button>${call ? `<button class="ez-small" data-ez="skip">Keep my choice and go on</button>` : ""}${readBtn()}</p>
+    <div class="ez-act">${items.length ? `<p>What would you like to do?</p>
+      <button class="ez-big ez-go" data-ez="terms-fix">Put the ${items.length} on the fix list<small>In their own section, at the end</small></button>
+      <button class="ez-big ez-alt" data-ez="terms-note">Leave them off, note it on the file</button>` : `<button class="ez-big ez-go" data-ez="skip">Go on</button>`}</div>`;
+}
 function ezCount(i, n) {
   const items = easyItems(), raised = items.filter((f) => decisions[f.key] === "raise").length;
   const pop = raised !== ezLetterSeen; ezLetterSeen = raised;
@@ -1018,6 +1039,7 @@ function screenWords() {
     const f = easyItems()[easyIdx], st = stepFor(result, decisions, f.key);
     return `Problem ${easyIdx + 1} of ${n}. ${f.label}. ${f.sources.map((s) => `The ${shortName(origTitle(s.docId))} says ${s.display || s.quote}.`).join(" ")} ${st.note || ""} Why it matters: ${f.why}`;
   }
+  if (easyIdx === n + 1) { const ti = (result.terms || {}).items || []; return `Last check: defined terms and schedules. ${ti.length ? `${ti.length} to look at. ${ti.map((x) => `${termText(x)}.`).join(" ")}` : "Nothing to fix."}`; }
   if (easyIdx === n) { const cl = result.checklist || [], bad = cl.filter((c) => c.status !== "met"); return `One more check: your firm's own checklist. ${bad.length ? `${bad.length} of ${cl.length} rules are not met. ${bad.map((c) => `${c.label}. ${c.detail}`).join(" ")}` : `All ${cl.length} rules are met.`}`; }
   const p = progress(result, decisions);
   return `All ${n} done. You put ${p.raise} on the fix list, and noted ${p.note} on the file. ${unlocked() ? "Your documents are ready to download." : "Type your name to approve the fix list."}`;
@@ -1044,7 +1066,7 @@ async function readScreen() {
 const readBtn = () => CAN_READ ? `<button class="ez-small" data-ez="read" aria-pressed="${readOn}">${readOn ? "Stop reading aloud" : "Read it to me"}</button>` : "";
 function renderEasy() {
   const n = result.findings.length, el = $("easy"), items = easyItems();
-  if (easyIdx > n + 1) easyIdx = n + 1;
+  if (easyIdx > n + 2) easyIdx = n + 2;
   let h = "";
   if (ezTrick) {
     h = renderTrick();
@@ -1064,7 +1086,7 @@ function renderEasy() {
       ${ezReading()}
       <h1 class="${after(2.3)}">I read the five documents in the Maple Ridge Towers disclosure package.</h1>
       <p class="lead${after(2.5)}">I found <b>${n} places where they don't agree with each other.</b></p>
-      <p class="${after(2.7)}">I'll show you each one, with the exact sentences side by side. You decide what to fix before buyers see it. Then I check your firm's own checklist, and write the fix list for your drafting team, for you to approve.</p>
+      <p class="${after(2.7)}">I'll show you each one, with the exact sentences side by side. You decide what to fix before buyers see it. Then I check your firm's own checklist and the defined terms, and write the fix list for your drafting team, for you to approve.</p>
       <p class="muted${after(2.7)}">About five minutes. Nothing to install, no sign-in. The documents are made up for this demonstration, and nothing you do here is sent anywhere.</p>
       <div class="ez-act${anim ? ` ez-in" style="animation-delay:2.9s` : ""}"><button class="ez-big ez-go" data-ez="next">Show me the first one</button>
       <button class="ez-big ez-alt" data-ez="trick">Or first, try to trick Grace<small>Change a number in a document and watch her catch it</small></button></div>
@@ -1090,11 +1112,14 @@ function renderEasy() {
       `;
   } else if (easyIdx === n) {
     h = renderRules();
+  } else if (easyIdx === n + 1) {
+    h = renderTerms();
   } else {
     const p = progress(result, decisions), ok = unlocked();
     h = `<div class="ez-face"><svg class="ez-tick" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M14 27l8 8 16-17"/></svg><div><b style="font-size:1.25em">All ${n} done.</b><br><span class="muted">Grace wrote the fix list from your choices.</span></div></div>
       <p class="lead">You put <b>${p.raise}</b> on the fix list and noted <b>${p.note}</b> on the file.</p>
       ${(() => { const cl = result.checklist || [], b = cl.filter((c) => c.status !== "met").length; return cl.length ? `<p>Your firm's checklist: <b>${b ? `${b} of ${cl.length} rules not met` : `all ${cl.length} rules met`}</b>${b ? (decisions.checklist === "note" ? ", noted on the file." : ", in their own section of the fix list.") : "."} <button class="ez-small" data-ez="rules">See the checklist</button></p>` : ""; })()}
+      ${(() => { const ti = (result.terms || {}).items || []; return ti.length ? `<p>Defined terms and schedules: <b>${ti.length} to look at</b>${decisions.terms === "note" ? ", noted on the file." : ", at the end of the fix list."}</p>` : ""; })()}
       ${p.left ? `<p class="ez-why">${p.left} still need your decision. <button class="ez-small" data-ez="first-open">Show me</button></p>` : ""}
       <p>Here is the start of the fix list I wrote for your drafting team:</p>
       <div class="ez-letter ez-in">${esc(requisitionLetter(result, approval, decisions).split("\n").slice(0, 40).join("\n"))}\n…</div>
@@ -1204,6 +1229,7 @@ $("easy").addEventListener("click", (e) => {
   if (a === "rules-open") { const inp = $("rules-file"); inp.value = ""; inp.click(); return; }
   if (a === "rules-edit") { ezRulesEdit = { draft: rules.map((r) => ({ ...r })), msg: "" }; return renderEasy(); }
   if (a === "rules") { ezSrc = null; ezCheck = false; easyIdx = n; return renderEasy(); }
+  if (a === "terms-fix" || a === "terms-note") { decisions.terms = a === "terms-fix" ? "raise" : "note"; log_("item.decided", { reason: `Defined terms: ${a === "terms-fix" ? "put on the fix list" : "note on file"}` }); renderIssues(); renderSheet(); easyIdx = n + 2; return renderEasy(); }
   if (a === "rules-fix" || a === "rules-note") { decisions.checklist = a === "rules-fix" ? "raise" : "note"; log_("item.decided", { reason: `Firm checklist: ${a === "rules-fix" ? "put the rules not met on the fix list" : "note on file"}` }); renderIssues(); renderSheet(); ezFlashMsg = ""; easyIdx = n + 1; return renderEasy(); }
   if (a === "src") { ezSrc = { docId: b.dataset.doc, line: +b.dataset.line, from: easyIdx }; return renderEasy(); }
   if (a === "src-back") { ezSrc = null; return renderEasy(); }

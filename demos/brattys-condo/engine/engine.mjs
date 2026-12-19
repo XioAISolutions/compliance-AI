@@ -426,6 +426,79 @@ export function runChecklist(docs, rules = SAMPLE_CHECKLIST, facts = []) {
 }
 
 // ---------------------------------------------------------------------------
+// Defined terms and schedules (the Definely idea): in each document that has a
+// definitions list, flag capitalized terms used but never defined and defined
+// terms never used; across the package, flag schedules referred to but not
+// attached. Found by pattern, so the lawyer confirms each one.
+// ---------------------------------------------------------------------------
+
+const TERM_LINK = new Set(["of", "on", "for", "to", "and"]);
+const TERM_SKIP_START = new Set(["Schedule", "Section", "Article", "Part"]);
+const TERM_STOP = new Set(["Condominium Act", "Ontario", "Inc"]);
+const isLabelLine = (l) => /^[A-Z][A-Za-z ]{1,30}:\s/.test(l);
+function capitalRuns(line) {
+  const body = line.replace(/^\s*\d+(?:\.\d+)*\s+/, "");
+  const toks = body.match(/[A-Za-z][A-Za-z'’-]*|\S/g) || [];
+  const runs = []; let cur = [], startAt = true, sentence = true;
+  const flush = () => {
+    while (cur.length && TERM_LINK.has(cur[cur.length - 1])) cur.pop();
+    if (cur.length && startAt) cur.shift();
+    while (cur.length && TERM_LINK.has(cur[0])) cur.shift();
+    if (cur.length) runs.push(cur.join(" "));
+    cur = [];
+  };
+  for (const t of toks) {
+    const word = /^[A-Za-z]/.test(t);
+    if (word && /^[A-Z]/.test(t)) { if (!cur.length) startAt = sentence; cur.push(t.replace(/['’]s$/, "")); sentence = false; continue; }
+    if (word && cur.length && TERM_LINK.has(t)) { cur.push(t); continue; }
+    flush();
+    if (word) sentence = false; else sentence = /[.?!:]/.test(t) ? true : sentence && false;
+  }
+  flush();
+  return runs;
+}
+export function runTermsCheck(docs) {
+  const items = []; let defined = 0;
+  const headings = docs.flatMap((d) => d.text.split("\n").filter((l) => /^#/.test(l)).map((l) => l.toLowerCase()));
+  const hasSchedule = (x) => headings.some((h) => new RegExp(`\\bschedule ${x.toLowerCase()}\\b`).test(h));
+  for (const doc of docs) {
+    const lines = doc.text.split("\n");
+    const title = docTitle(doc);
+    const defs = new Map();
+    lines.forEach((l, i) => { const m = l.match(/^\s*"([A-Z][A-Za-z ]+)" means\b/); if (m) defs.set(m[1], i); });
+    const seenRef = new Set();
+    lines.forEach((l, i) => {
+      if (/^#/.test(l)) return;
+      for (const m of l.matchAll(/\bSchedule ([A-Z0-9]{1,3})\b/g)) {
+        const k = m[1];
+        if (seenRef.has(k) || hasSchedule(k)) continue;
+        seenRef.add(k);
+        items.push({ kind: "schedule", term: `Schedule ${k}`, docId: doc.id, docTitle: title, line: i + 1, quote: l.trim() });
+      }
+    });
+    if (!defs.size) continue;
+    defined += defs.size;
+    const flagged = new Set();
+    lines.forEach((l, i) => {
+      if (!l.trim() || /^#/.test(l) || /^FICTIONAL/.test(l) || isLabelLine(l)) return;
+      const text = l.replace(/^\s*"[^"]+" means\b/, "");
+      for (const run of capitalRuns(text)) {
+        if (TERM_SKIP_START.has(run.split(" ")[0]) || TERM_STOP.has(run) || defs.has(run) || flagged.has(run)) continue;
+        flagged.add(run);
+        items.push({ kind: "undefined", term: run, docId: doc.id, docTitle: title, line: i + 1, quote: l.trim() });
+      }
+    });
+    for (const [term, at] of defs) {
+      const re = new RegExp(`\\b${term.replace(/ /g, "\\s+")}\\b`);
+      if (!lines.some((l, i) => i !== at && re.test(l))) items.push({ kind: "unused", term, docId: doc.id, docTitle: title, line: at + 1, quote: lines[at].trim() });
+    }
+  }
+  const order = { undefined: 0, schedule: 1, unused: 2 };
+  items.sort((a, b) => order[a.kind] - order[b.kind] || a.line - b.line);
+  return { items, defined };
+}
+
+// ---------------------------------------------------------------------------
 // Comparing a revised document with the version buyers already have.
 // Lists every changed line, says which change a figure, and re-runs the whole
 // check to show which disagreements a revision creates, fixes or changes.
@@ -517,8 +590,9 @@ export function runCheck(docs, proposedFacts, rules = SAMPLE_CHECKLIST) {
   }
   const { findings, passed } = compare(accepted, docs);
   const checklist = runChecklist(docs, rules, accepted);
+  const terms = runTermsCheck(docs);
   return {
-    findings, passed, rejected, checklist,
+    findings, passed, rejected, checklist, terms,
     factsRead: candidate.length, factsAccepted: accepted.length,
     documents: docs.map((d) => ({ id: d.id, title: docTitle(d) })),
     ms: Math.round(((globalThis.performance || Date).now() - t0) * 10) / 10,
@@ -572,7 +646,7 @@ export function sha256(message) {
 }
 
 export function reportHash(result) {
-  return sha256(canonical({ findings: result.findings, passed: result.passed, documents: result.documents, checklist: (result.checklist || []).map((c) => ({ label: c.label, status: c.status, detail: c.detail })) }));
+  return sha256(canonical({ findings: result.findings, passed: result.passed, documents: result.documents, checklist: (result.checklist || []).map((c) => ({ label: c.label, status: c.status, detail: c.detail })), terms: ((result.terms || {}).items || []).map((t) => ({ kind: t.kind, term: t.term, docId: t.docId, line: t.line })) }));
 }
 
 export function appendAudit(log, type, data, now = new Date().toISOString()) {
@@ -622,6 +696,13 @@ export function memo(result, approval, decisions = {}) {
       for (const q of c.sources.filter((x) => !x.ok || c.status === "met")) lines.push(`  - ${q.docTitle}, line ${q.line}: "${q.quote}"`);
     }
     if (decisions.checklist) lines.push("", `Lawyer's call on the checklist: ${decisions.checklist === "raise" ? "put the rules not met on the fix list" : "note on file only"}.`);
+    lines.push("");
+  }
+  const ti = (result.terms || {}).items || [];
+  if (ti.length) {
+    lines.push(`## Defined terms and schedules: ${ti.length} to confirm`, "");
+    for (const t of ti) lines.push(`- ${t.kind === "undefined" ? `"${t.term}" used but never defined` : t.kind === "unused" ? `"${t.term}" defined but never used` : `${t.term} referred to but not attached`}. ${t.docTitle}, line ${t.line}: "${t.quote}"`);
+    if (decisions.terms) lines.push("", `Lawyer's call: ${decisions.terms === "raise" ? "put them on the fix list" : "note on file only"}.`);
     lines.push("");
   }
   return lines.join("\n");

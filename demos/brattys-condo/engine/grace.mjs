@@ -104,6 +104,17 @@ export function ask(question, state) {
     return { ...wrapUp(result, decisions), text: "Enter the reviewing lawyer's name to approve this exact report. Your fix list, client note and memo unlock once it's approved." };
   }
 
+  if (/defined terms?|definitions?|undefined|cross.?ref|schedules?\b|attached/.test(q)) {
+    const t = (result.terms || { items: [], defined: 0 });
+    return {
+      kind: "terms",
+      text: t.items.length ? `I checked defined terms and schedules in every document. ${t.items.length} need a look:` : "Every defined term I found is used, every capitalized term I found is defined, and every schedule referred to is attached.",
+      list: t.items.map((x) => `${cap(termText(x))} (${shortName(x.docTitle)}, line ${x.line}).`),
+      cites: t.items.map((x) => ({ docId: x.docId, doc: cap(shortName(x.docTitle)), line: x.line, quote: x.quote, key: "" })),
+      chips: chips(),
+    };
+  }
+
   if (/checklist|house rules|firm'?s? (own )?(rules|standards|precedent)|our (rules|standards)|drafting standards|standards/.test(q)) {
     const cl = result.checklist || [];
     const bad = cl.filter((c) => c.status !== "met");
@@ -329,6 +340,26 @@ export function checklistOpen(result, decisions = {}) {
   if (decisions.checklist === "note") return [];
   return (result.checklist || []).filter((c) => c.status !== "met");
 }
+export function termsOpen(result, decisions = {}) {
+  if (decisions.terms === "note") return [];
+  return ((result.terms || {}).items || []);
+}
+export function termText(t) {
+  return t.kind === "undefined" ? `“${t.term}” is used but never defined`
+    : t.kind === "unused" ? `“${t.term}” is defined but never used`
+    : `${t.term} is referred to but isn't attached`;
+}
+function termsLines(result, decisions) {
+  const open = termsOpen(result, decisions);
+  if (!open.length) return [];
+  return [
+    "",
+    "Drafting check: defined terms and schedules",
+    "Found by pattern; please confirm each one.",
+    "",
+    ...open.map((t) => `- ${cap(termText(t))}. ${cap(shortName(t.docTitle))}, line ${t.line}: "${t.quote}"\n   To correct: ${t.kind === "undefined" ? "add a definition, or use a term that is already defined." : t.kind === "unused" ? "use the term, or remove the definition." : "attach the schedule, or correct the reference."}`),
+  ];
+}
 function checklistLines(result, decisions) {
   const open = checklistOpen(result, decisions);
   if (!open.length) return [];
@@ -394,6 +425,7 @@ export function requisitionLetter(result, approval, decisions = {}) {
     "",
     ...items,
     ...checklistLines(result, decisions),
+    ...termsLines(result, decisions),
     "",
     "Please send the corrected documents back for review before anything is delivered.",
     "",

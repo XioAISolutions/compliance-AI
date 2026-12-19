@@ -84,6 +84,15 @@ and "Open rules I saved before" reads it back in the browser (nothing is stored 
 checked rule by rule before use (`readRulesFile`): only known figures, comparisons and documents, and
 plain wording of up to 120 characters, at most 50 rules; anything else is refused and nothing changes.
 
+### Defined terms and schedules
+
+After the firm checklist, Grace checks drafting slips a buyer's lawyer would notice (the Definely idea):
+in each document with a definitions list, capitalized terms used but never defined and defined terms
+never used; across the package, schedules referred to but not attached (`runTermsCheck`). The made-up
+agreement carries three: "Balance Due on Closing" is used but not defined, Schedule F is referred to but
+not attached, and "Interim Occupancy Fee" is defined but never used. These are found by pattern and
+the screen says so; the lawyer puts them on the fix list (their own section) or notes them on file.
+
 ### Checking a revised version
 
 "Check a revised version" compares a revised document with the current one, the job a developer's

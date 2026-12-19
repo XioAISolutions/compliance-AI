@@ -104,6 +104,18 @@ export function ask(question, state) {
     return { ...wrapUp(result, decisions), text: "Enter the reviewing lawyer's name to approve this exact report. Your fix list, client note and memo unlock once it's approved." };
   }
 
+  if (/checklist|house rules|firm'?s? (own )?(rules|standards|precedent)|our (rules|standards)|drafting standards|standards/.test(q)) {
+    const cl = result.checklist || [];
+    const bad = cl.filter((c) => c.status !== "met");
+    return {
+      kind: "checklist",
+      text: cl.length ? `I checked the package against your firm's checklist of ${cl.length} rules. ${bad.length ? `${bad.length} ${bad.length === 1 ? "is" : "are"} not met:` : "Every rule is met."}` : "There's no firm checklist set up yet.",
+      list: (bad.length ? bad : cl).map((c) => `${c.label}. ${c.detail}`),
+      cites: bad.flatMap((c) => c.sources.filter((x) => !x.ok).map((x) => ({ docId: x.docId, doc: cap(shortName(x.docTitle)), line: x.line, quote: x.quote, key: "" }))),
+      chips: chips(),
+    };
+  }
+
   if (/fix list|fix.?it list|correction|drafting|letter|requisition|draft|write to|email the|reply to the|developer'?s? (lawyer|counsel|solicitor)/.test(q)) {
     const letter = requisitionLetter(result, approval, decisions);
     const p = progress(result, decisions);
@@ -308,6 +320,29 @@ export function wrapUp(result, decisions = {}) {
   };
 }
 
+// The firm checklist rules that are not met, when the lawyer has put them on the fix list (or not decided yet).
+export function checklistOpen(result, decisions = {}) {
+  if (decisions.checklist === "note") return [];
+  return (result.checklist || []).filter((c) => c.status !== "met");
+}
+function checklistLines(result, decisions) {
+  const open = checklistOpen(result, decisions);
+  if (!open.length) return [];
+  const L = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  return [
+    "",
+    "Firm checklist: rules not met",
+    "These are the firm's own drafting rules, not disagreements between the documents.",
+    "",
+    ...open.map((c, i) => {
+      const bad = c.sources.filter((x) => !x.ok).map((x) => `   - ${cap(shortName(x.docTitle))}, line ${x.line}: "${x.quote}"`);
+      const what = c.status === "missing" ? `   - ${c.detail}` : bad.join("\n");
+      const fix = c.kind === "words" ? "   To correct: add this wording, or confirm with the client that it is not needed." : "   To correct: confirm with the client, then change the figure or record why it departs from the firm's rule.";
+      return `${L[i] || i + 1}. ${c.label}\n${what}\n${fix}`;
+    }),
+  ];
+}
+
 export function clientNote(result, approval, decisions = {}) {
   const items = chosen(result, decisions).map((f) => {
     const vals = f.sources.filter((s) => s.display).map((s) => `${s.display} in the ${shortName(s.docTitle)}`);
@@ -323,6 +358,7 @@ export function clientNote(result, approval, decisions = {}) {
     "We have reviewed the Maple Ridge Towers disclosure package before it is delivered to buyers. In some places the documents disagree with each other. A buyer's lawyer would likely raise each of these, so we recommend you confirm the correct terms now and we correct the documents before delivery:",
     "",
     ...items,
+    ...(checklistOpen(result, decisions).length ? ["", `We also checked the package against our firm's own drafting checklist. ${checklistOpen(result, decisions).length} point${checklistOpen(result, decisions).length === 1 ? " needs" : "s need"} attention, and we will raise ${checklistOpen(result, decisions).length === 1 ? "it" : "them"} with you alongside these.`] : []),
     "",
     "Please confirm the correct figure or term for each point. Once you do, we will have every document corrected and send you the revised package to approve. We recommend holding delivery to buyers until then.",
     "",
@@ -353,6 +389,7 @@ export function requisitionLetter(result, approval, decisions = {}) {
     "Before the disclosure package goes to buyers, the documents below need to agree. Any buyer's lawyer reviewing the package will compare these same passages. For each item, the exact wording from each document is quoted with its line number.",
     "",
     ...items,
+    ...checklistLines(result, decisions),
     "",
     "Please send the corrected documents back for review before anything is delivered.",
     "",

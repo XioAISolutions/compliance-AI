@@ -122,6 +122,14 @@ check(!verifyAudit(log).ok && verifyAudit(log).brokenAt === 2, "Changing an old 
   check(!/pets you can keep/.test(cn) && /monthly condo fee/.test(cn) && /^DRAFT/.test(cn), "Client note is plain language and follows the calls");
   check(progress(r, calls).left === 0, "Nothing left after the walk-through");
   check(/12 places/.test(opening(r).text), "Grace's opening matches the report");
+  // The firm checklist
+  const cl = r.checklist || [];
+  check(cl.length === 7 && cl.filter((c) => c.status !== "met").length === 4, "Firm checklist: 4 of the 7 sample rules not met", cl.map((c) => c.status).join(","));
+  check(cl.every((c) => c.sources.every((q) => { const d = dirty.find((x) => x.id === q.docId); return d && d.text.split("\n")[q.line - 1].trim() === q.quote; })), "Every checklist quote is the exact line it cites");
+  check(cl.some((c) => c.status === "missing" && /held in trust/.test(c.label)), "A required phrase that is absent is reported missing");
+  check(/Firm checklist: rules not met/.test(requisitionLetter(r, null, { ...calls })) && !/Firm checklist/.test(requisitionLetter(r, null, { ...calls, checklist: "note" })), "Checklist goes on the fix list unless the lawyer notes it on file");
+  const r2 = runCheck(dirty, undefined, cl.length ? [{ id: "x", kind: "value", fact: "rescission_days", op: "=", n: 7 }] : []);
+  check(r2.checklist.length === 1 && r2.checklist[0].status === "not_met" && reportHash(r2) !== reportHash(r), "A changed checklist re-checks and changes the report fingerprint");
 }
 
 console.log(`\n${failures === 0 ? "ALL CHECKS PASSED" : `${failures} CHECK(S) FAILED`}`);

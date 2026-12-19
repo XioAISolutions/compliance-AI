@@ -308,10 +308,89 @@ export function compare(facts, docs) {
 }
 
 // ---------------------------------------------------------------------------
+// The firm's checklist: the firm's own drafting rules, checked against every
+// package. Every result quotes a line that was found word for word.
+// ---------------------------------------------------------------------------
+
+// What each checkable figure is called on the checklist, and its unit.
+export const RULE_FACTS = {
+  rescission_days: { name: "Days buyers have to cancel", unit: " days" },
+  deposit_pct: { name: "Total deposits", unit: "% of the price" },
+  min_lease_months: { name: "Shortest lease an owner can grant", unit: " months" },
+  pet_limit: { name: "Pets allowed per unit", unit: "" },
+  storeys: { name: "Storeys", unit: "" },
+  visitor_parking: { name: "Visitor parking spaces", unit: "" },
+};
+export const RULE_RATIOS = {
+  reserve: { top: "reserve_contribution", bottom: "budget_total", name: "Reserve fund contribution", unit: "% of the yearly budget" },
+};
+const OP_WORD = { "=": "must be", "<=": "no more than", ">=": "at least" };
+
+// Sample rules for the demo. A firm sets its own.
+export const SAMPLE_CHECKLIST = [
+  { id: "r1", kind: "value", fact: "rescission_days", op: "=", n: 10 },
+  { id: "r2", kind: "value", fact: "deposit_pct", op: "<=", n: 20 },
+  { id: "r3", kind: "ratio", ratio: "reserve", op: ">=", n: 10 },
+  { id: "r4", kind: "value", fact: "min_lease_months", op: ">=", n: 12 },
+  { id: "r5", kind: "words", doc: "01-disclosure-statement", words: "section 73 of the Condominium Act" },
+  { id: "r6", kind: "words", doc: "04-agreement-of-purchase-and-sale", words: "held in trust" },
+  { id: "r7", kind: "words", doc: "05-tarion-addendum", words: "Outside Occupancy Date" },
+];
+
+export function ruleLabel(rule, docs = []) {
+  if (rule.kind === "value") { const f = RULE_FACTS[rule.fact]; return `${f.name}: ${OP_WORD[rule.op]} ${rule.n}${f.unit}`; }
+  if (rule.kind === "ratio") { const r = RULE_RATIOS[rule.ratio]; return `${r.name}: ${OP_WORD[rule.op]} ${rule.n}${r.unit}`; }
+  const d = docs.find((x) => x.id === rule.doc);
+  return `The ${d ? shortName(docTitle(d)) : "document"} must say “${rule.words}”`;
+}
+
+const meets = (v, op, n) => (op === "=" ? v === n : op === "<=" ? v <= n : v >= n);
+const norm = (t) => t.toLowerCase().replace(/\s+/g, " ");
+
+export function runChecklist(docs, rules = SAMPLE_CHECKLIST, facts = []) {
+  return rules.map((rule) => {
+    const label = ruleLabel(rule, docs);
+    const out = (status, detail, sources = []) => ({ id: rule.id, kind: rule.kind, label, status, detail, sources });
+    if (rule.kind === "value") {
+      const type = TYPE_BY_KEY[rule.fact];
+      const seen = [];
+      for (const f of facts) if (f.key === rule.fact && !seen.some((x) => x.docId === f.docId && x.value === f.value)) seen.push(f);
+      if (!seen.length) return out("missing", "Not stated in any of the documents.");
+      const sources = seen.map((f) => ({ docId: f.docId, docTitle: f.docTitle, line: f.line, quote: f.quote, display: displayValue(type.kind, f.value), ok: meets(f.value, rule.op, rule.n) }));
+      const bad = sources.filter((x) => !x.ok);
+      return out(bad.length ? "not_met" : "met", bad.length
+        ? `${bad.map((x) => `${x.display} in the ${shortName(x.docTitle)}`).join(", ")}.`
+        : `${sources.map((x) => `${x.display} in the ${shortName(x.docTitle)}`).join(", ")}.`, sources);
+    }
+    if (rule.kind === "ratio") {
+      const r = RULE_RATIOS[rule.ratio], sources = []; const bits = [];
+      for (const doc of docs) {
+        const top = facts.find((f) => f.docId === doc.id && f.key === r.top), bottom = facts.find((f) => f.docId === doc.id && f.key === r.bottom);
+        if (!top || !bottom || !bottom.value) continue;
+        const pct = Math.round((top.value / bottom.value) * 1000) / 10, ok = meets(pct, rule.op, rule.n);
+        const name = shortName(docTitle(doc));
+        bits.push({ ok, text: `${pct}% in the ${name} (${displayValue("money", top.value)} of ${displayValue("money", bottom.value)})` });
+        for (const f of [top, bottom]) sources.push({ docId: f.docId, docTitle: f.docTitle, line: f.line, quote: f.quote, display: f === top ? `${pct}% of the budget` : displayValue("money", f.value), ok });
+      }
+      if (!bits.length) return out("missing", "No document states both figures.");
+      const bad = bits.filter((b) => !b.ok);
+      return out(bad.length ? "not_met" : "met", `${(bad.length ? bad : bits).map((b) => b.text).join(", ")}.`, sources);
+    }
+    const doc = docs.find((d) => d.id === rule.doc);
+    if (!doc) return out("missing", "That document is not in the package.");
+    const want = norm(String(rule.words || "").trim());
+    const lines = doc.text.split("\n");
+    const i = want ? lines.findIndex((l) => norm(l).includes(want)) : -1;
+    if (i < 0) return out("missing", `These words are not in the ${shortName(docTitle(doc))}.`);
+    return out("met", `Found in the ${shortName(docTitle(doc))}, line ${i + 1}.`, [{ docId: doc.id, docTitle: docTitle(doc), line: i + 1, quote: lines[i].trim(), display: "", ok: true }]);
+  });
+}
+
+// ---------------------------------------------------------------------------
 // One call: read, verify, compare.
 // ---------------------------------------------------------------------------
 
-export function runCheck(docs, proposedFacts) {
+export function runCheck(docs, proposedFacts, rules = SAMPLE_CHECKLIST) {
   const t0 = (globalThis.performance || Date).now();
   const candidate = proposedFacts || extractReference(docs);
   const accepted = []; const rejected = [];
@@ -320,8 +399,9 @@ export function runCheck(docs, proposedFacts) {
     if (r.ok) accepted.push(r.fact); else rejected.push({ fact: f, reason: r.reason });
   }
   const { findings, passed } = compare(accepted, docs);
+  const checklist = runChecklist(docs, rules, accepted);
   return {
-    findings, passed, rejected,
+    findings, passed, rejected, checklist,
     factsRead: candidate.length, factsAccepted: accepted.length,
     documents: docs.map((d) => ({ id: d.id, title: docTitle(d) })),
     ms: Math.round(((globalThis.performance || Date).now() - t0) * 10) / 10,
@@ -375,7 +455,7 @@ export function sha256(message) {
 }
 
 export function reportHash(result) {
-  return sha256(canonical({ findings: result.findings, passed: result.passed, documents: result.documents }));
+  return sha256(canonical({ findings: result.findings, passed: result.passed, documents: result.documents, checklist: (result.checklist || []).map((c) => ({ label: c.label, status: c.status, detail: c.detail })) }));
 }
 
 export function appendAudit(log, type, data, now = new Date().toISOString()) {
@@ -415,6 +495,16 @@ export function memo(result, approval, decisions = {}) {
     if (f.authority) lines.push(`- Authority: ${f.authority.citation}. ${f.authority.note}`);
     lines.push("", `Why it matters: ${f.why}`);
     if (decisions[f.key]) lines.push(`Lawyer's call: ${decisions[f.key] === "raise" ? "fix before the package goes out" : "note on file only"}.`);
+    lines.push("");
+  }
+  const cl = result.checklist || [];
+  if (cl.length) {
+    lines.push(`## Firm checklist: ${cl.filter((c) => c.status !== "met").length} of ${cl.length} rules not met`, "");
+    for (const c of cl) {
+      lines.push(`- ${c.status === "met" ? "Met" : c.status === "missing" ? "Missing" : "Not met"}: ${c.label}. ${c.detail}`);
+      for (const q of c.sources.filter((x) => !x.ok || c.status === "met")) lines.push(`  - ${q.docTitle}, line ${q.line}: "${q.quote}"`);
+    }
+    if (decisions.checklist) lines.push("", `Lawyer's call on the checklist: ${decisions.checklist === "raise" ? "put the rules not met on the fix list" : "note on file only"}.`);
     lines.push("");
   }
   return lines.join("\n");

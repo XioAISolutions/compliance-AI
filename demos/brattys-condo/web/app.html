@@ -219,6 +219,17 @@
   .ez-test { background:#fff; border:2px dashed #c08a00; border-radius:12px; padding:12px 16px; margin:10px 0 }
   .ez-test .dq { font-size:.9em }
   .ez-test .verdict { margin-top:8px; color:var(--high); font-weight:700 }
+  .ez-rules { list-style:none; padding:0; margin:10px 0 }
+  .ez-rules > li { display:flex; gap:12px; background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin:10px 0 }
+  .ez-rules .mk { flex:none; width:30px; height:30px; border-radius:50%; display:grid; place-items:center; font-weight:700; color:#fff; background:var(--ok) }
+  .ez-rules li.bad .mk { background:var(--high) } .ez-rules li.miss .mk { background:#c08a00 }
+  .ez-rules li > div { flex:1; min-width:0 } .ez-rules b { display:block } .ez-rules .vals { font-size:.9em; color:#3b4352; margin-top:3px }
+  .ez-rules .ez-doc { margin:8px 0 0 }
+  .ez-edit { background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin:10px 0 }
+  .ez-edit label { display:block; font-weight:600; margin-bottom:6px }
+  .ez-edit input, .ez-edit select { font:inherit; font-size:1em; padding:10px 12px; border:2px solid var(--line); border-radius:10px; max-width:100% }
+  .ez-edit input[type=number] { width:110px } .ez-edit input[type=text] { width:100% }
+  .ez-edit .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap }
   .ez-list { list-style:none; padding:0; margin:8px 0 }
   .ez-list li { background:#fff; border:1px solid var(--line); border-left:6px solid var(--high); border-radius:10px; padding:9px 14px; margin:8px 0; font-size:.9em }
   .ez-list li.good { border-left-color:var(--ok) }
@@ -309,6 +320,7 @@ const NET = LIVE || VOICE || MODE === "server";
 
 let docs = ORIGINAL_DOCS.map((d) => ({ ...d }));
 let currentDoc = docs[0].id;
+let rules = SAMPLE_CHECKLIST.map((r) => ({ ...r }));
 let result = null, approval = null, decisions = {}, editing = false, currentStep = null, voiceOn = false, exKind = null;
 const imported = {};
 const history = [];
@@ -334,7 +346,7 @@ function highlight(quote, key) {
 }
 const quoteBtn = (docId, line, quote, key) => `<button class="q" data-doc="${esc(docId)}" data-line="${line}"><small>${esc(docName(docId))}, line ${line}</small><span>${highlight(quote, key)}</span></button>`;
 
-const LABEL = { "check.run": "Check run", "report.approved": "Report approved", "fact.rejected": "Made-up quote rejected", "document.edited": "Document edited", "document.imported": "Own file read in this browser", "item.decided": "Lawyer's call", "export.downloaded": "Exported", "export.copied": "Copied", "grace.live": "Grace answered with checked quotes", "model.read": "Local AI read the documents" };
+const LABEL = { "check.run": "Check run", "report.approved": "Report approved", "fact.rejected": "Made-up quote rejected", "document.edited": "Document edited", "document.imported": "Own file read in this browser", "item.decided": "Lawyer's call", "export.downloaded": "Exported", "export.copied": "Copied", "grace.live": "Grace answered with checked quotes", "model.read": "Local AI read the documents", "checklist.changed": "Firm checklist changed" };
 function log_(type, data) { appendAudit(log, type, data); renderAudit(); if (MODE === "server") fetch("/api/audit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(log[log.length - 1]) }).catch(() => {}); }
 function renderAudit() {
   const v = verifyAudit(log);
@@ -344,9 +356,9 @@ function renderAudit() {
 
 // ---------- the check ----------
 function run(why) {
-  result = runCheck(docs);
+  result = runCheck(docs, undefined, rules);
   log_("check.run", { reason: why, findings: result.findings.length, reportHash: reportHash(result) });
-  for (const k of Object.keys(decisions)) if (!result.findings.some((f) => f.key === k)) delete decisions[k];
+  for (const k of Object.keys(decisions)) if (k !== "checklist" && !result.findings.some((f) => f.key === k)) delete decisions[k];
   renderAll();
 }
 function unlocked() { return canExport(result, approval) && approval.decisions === JSON.stringify(decisions); }
@@ -382,6 +394,8 @@ function renderIssues() {
         <div class="after"><span></span><button class="link" data-item="${f.number}">Talk it through with Grace</button></div>
       </div></div>`;
   }).join("") : `<p style="padding:16px">The documents agree on every fact the checker reads.</p>`;
+  const cl = result.checklist || [], clBad = cl.filter((c) => c.status !== "met").length;
+  if (cl.length) $("view-issues").innerHTML += `<div id="i-checklist" style="padding:12px 14px;margin:10px;border:1px solid var(--line);border-radius:10px;background:#fff"><b>Firm checklist: ${clBad} of ${cl.length} rules not met</b>${decisions.checklist ? ` <span class="pill ${decisions.checklist}">${decisions.checklist === "raise" ? "On the fix list" : "Noted on file"}</span>` : ""}<ul style="margin:8px 0 0;padding-left:18px">${cl.map((c) => `<li>${c.status === "met" ? "✓" : c.status === "missing" ? "Missing:" : "✗"} ${esc(c.label)}. <span class="muted">${esc(c.detail)}</span>${c.sources.filter((x) => !x.ok).map((x) => quoteBtn(x.docId, x.line, x.quote, "")).join("")}</li>`).join("")}</ul></div>`;
 }
 function openIssue(n, scroll = true) {
   const el = $("i-" + n); if (!el) return;
@@ -606,6 +620,7 @@ function registerSheets() {
   return [
     { name: "Issues", columns: [{ header: "Item", width: 6 }, { header: "What disagrees", width: 30 }, { header: "Severity", width: 10 }, { header: "Lawyer's call", width: 28 }, { header: "Document", width: 26 }, { header: "Line", width: 6 }, { header: "Exact wording", width: 70 }, { header: "Figure", width: 16 }, { header: "Why it matters", width: 60 }], rows: registerRows() },
     { name: "Everything compared", columns: [{ header: "Result", width: 12 }, { header: "What was compared", width: 50 }, { header: "What the documents say", width: 90 }], rows: [...byPriority(result.findings).map((f) => ["Disagrees", f.label, f.sources.map((s) => `${docName(s.docId)} (line ${s.line}): ${s.display || s.quote}`).join("; ")]), ...result.passed.map((x) => ["Fine", x.label, x.detail])] },
+    { name: "Firm checklist", columns: [{ header: "Result", width: 10 }, { header: "Rule", width: 56 }, { header: "What the documents say", width: 60 }, { header: "Exact wording", width: 90 }], rows: (result.checklist || []).map((c) => [c.status === "met" ? "Met" : c.status === "missing" ? "Missing" : "Not met", c.label, c.detail, c.sources.filter((x) => !x.ok || c.status === "met").map((x) => `${docName(x.docId)}, line ${x.line}: ${x.quote}`).join("; ")]) },
     { name: "Activity record", columns: [{ header: "#", width: 5 }, { header: "Time (UTC)", width: 22 }, { header: "What happened", width: 30 }, { header: "Detail", width: 60 }, { header: "Fingerprint", width: 70 }], rows: log.map((e) => [e.seq, e.ts, LABEL[e.type] || e.type, e.data ? Object.entries(e.data).filter(([k]) => k !== "reportHash").map(([k, v]) => `${k}: ${v}`).join("; ") : "", e.hash]) },
     { name: "Sign-off", columns: [{ header: "Field", width: 24 }, { header: "Value", width: 80 }], rows: [["Approved by", approval ? approval.reviewer : ""], ["Approved at (UTC)", approval ? approval.ts : ""], ["Report fingerprint", reportHash(result)], ["Items", result.findings.length], ["Raise", p.raise], ["Note on file", p.note], ["Documents", "Fictional demonstration data: Maple Ridge Towers"]] },
   ];
@@ -641,6 +656,7 @@ function buildPrint() {
   const p = progress(result, decisions);
   $("print").innerHTML = `<h1>Maple Ridge Towers: disclosure package review</h1><p>Approved by ${esc(approval.reviewer)} on ${esc(approval.ts.slice(0, 16).replace("T", " "))} UTC. ${result.findings.length} items: ${p.raise} to fix before the package goes out, ${p.note} noted on file. Report fingerprint ${esc(approval.reportHash)}. Fictional demonstration data.</p>
   <h2>Items</h2>${byPriority(result.findings).map((f) => `<div class="item"><b>${f.number}. ${esc(f.label)}</b> (${esc(f.severity)}). Lawyer's call: ${esc(CALL(f.key))}.${f.sources.map((s) => `<blockquote>${esc(docName(s.docId))}, line ${s.line}: “${esc(s.quote)}”</blockquote>`).join("")}<div>Why it matters: ${esc(f.why)}</div></div>`).join("")}
+  <h2>Firm checklist</h2>${(result.checklist || []).map((c) => `<div class="item"><b>${c.status === "met" ? "Met" : c.status === "missing" ? "Missing" : "Not met"}: ${esc(c.label)}</b>. ${esc(c.detail)}${c.sources.filter((x) => !x.ok).map((x) => `<blockquote>${esc(docName(x.docId))}, line ${x.line}: “${esc(x.quote)}”</blockquote>`).join("")}</div>`).join("")}
   <h2 class="pb">Fix list for the drafting team</h2><pre>${esc(requisitionLetter(result, approval, decisions))}</pre>
   <h2 class="pb">Note to the developer</h2><pre>${esc(clientNote(result, approval, decisions))}</pre>
   <h2 class="pb">Activity record</h2><p>${verifyAudit(log).ok ? "Record intact." : "Record altered."}</p><table><tr><th>#</th><th>Time</th><th>What happened</th><th>Fingerprint</th></tr>${log.map((e) => `<tr><td>${e.seq}</td><td>${esc(e.ts)}</td><td>${esc(LABEL[e.type] || e.type)}${e.data && e.data.reason ? `: ${esc(e.data.reason)}` : ""}</td><td>${esc(e.hash.slice(0, 24))}…</td></tr>`).join("")}</table>`;
@@ -741,7 +757,7 @@ function setMode(easy) {
   $("mode-btn").textContent = easy ? "Full view" : "Simple view";
   if (easy) renderEasy();
 }
-let ezLetterSeen = 0, ezFlashMsg = "", ezWelcomed = false, ezTrick = null, readOn = false, ezSrc = null, ezCheck = false, ezFakeLogged = false;
+let ezLetterSeen = 0, ezFlashMsg = "", ezWelcomed = false, ezTrick = null, readOn = false, ezSrc = null, ezCheck = false, ezFakeLogged = false, ezRulesEdit = null;
 // One card per document quote. "See it in the document" opens the whole document at that line,
 // the way CoCounsel's verbatim cells and OpenContracts' inline highlights let a lawyer check the source.
 function ezCard(s, key, k, base, link = true) {
@@ -793,6 +809,57 @@ function renderCheck() {
       <li>Whether a figure is fair or sensible, only whether the documents agree.</li></ul></div></div>
     <div class="ez-step"><span class="n">5</span><div><h3>Every step is recorded</h3>Each thing that happens here is written to a record, and each entry is sealed to the one before it, so a later change would show. <b>${v.ok ? `✓ Record intact, ${v.entries} ${v.entries === 1 ? "entry" : "entries"}.` : "✗ The record has been altered."}</b> Nothing can be downloaded until a lawyer approves.</div></div>
     <div class="ez-act"><button class="ez-big ez-go" data-ez="check-back">Go back</button></div>`;
+}
+// The firm's checklist: the firm sets its own rules once, and Grace checks every package against them
+// (the playbook idea from Spellbook and LQ.AI). Each result quotes the line it rests on.
+function renderRules() {
+  const cl = result.checklist || [], bad = cl.filter((c) => c.status !== "met"), raised = easyItems().filter((f) => decisions[f.key] === "raise").length;
+  const call = decisions.checklist;
+  const li = cl.map((c) => {
+    const cls = c.status === "met" ? "" : c.status === "missing" ? "miss" : "bad", mk = c.status === "met" ? "✓" : c.status === "missing" ? "?" : "✗";
+    const cards = c.status === "not_met" ? c.sources.filter((x) => !x.ok).map((x, k) => ezCard(x, "", k, 0.05)).join("") : "";
+    return `<li class="${cls}"><span class="mk" aria-hidden="true">${mk}</span><div><b>${esc(c.label)}</b><div class="vals">${c.status === "met" ? "Met. " : c.status === "missing" ? "Missing. " : "Not met. "}${esc(c.detail)}</div>${cards}</div></li>`;
+  }).join("");
+  return `<div class="ez-count"><span>One more check</span><span class="ez-chip" title="Items on the fix list so far">On the fix list: ${raised}${call === "raise" ? ` + ${bad.length}` : ""}</span></div>
+    <h2 class="ez-in">Your firm's own checklist</h2>
+    <p>These are rules your firm sets once, and I check every package against them. ${cl.length ? (bad.length ? `<b>${bad.length} of ${cl.length} are not met.</b>` : `<b>All ${cl.length} are met.</b>`) : "No rules are set yet."}</p>
+    <ul class="ez-rules">${li}</ul>
+    <p class="muted">These are sample rules for the demonstration. <button class="ez-small" data-ez="rules-edit">Change the rules</button></p>
+    ${call ? `<div class="ez-done">You chose: <b>${call === "raise" ? "Put them on the fix list" : "Note it on the file"}</b></div>` : ""}
+    <p style="margin-top:4px"><button class="ez-small" data-ez="back">Go back</button>${call ? `<button class="ez-small" data-ez="skip">Keep my choice and go on</button>` : ""}${readBtn()}</p>
+    <div class="ez-act">${bad.length ? `<p>What would you like to do?</p>
+      <button class="ez-big ez-go" data-ez="rules-fix">Put the ${bad.length} on the fix list<small>In their own section, after the disagreements</small></button>
+      <button class="ez-big ez-alt" data-ez="rules-note">Leave them off, note it on the file</button>` : `<button class="ez-big ez-go" data-ez="skip">Go on</button>`}</div>`;
+}
+function renderRulesEdit() {
+  const d = ezRulesEdit.draft;
+  const OPW = { "=": "must be", "<=": "no more than", ">=": "at least" };
+  const row = (r) => {
+    let inner;
+    if (r.kind === "value" || r.kind === "ratio") {
+      const m = r.kind === "value" ? RULE_FACTS[r.fact] : RULE_RATIOS[r.ratio];
+      inner = `<label for="rule-${r.id}">${esc(m.name)}: ${OPW[r.op]}</label><div class="row"><input type="number" id="rule-${r.id}" data-rule="${r.id}" value="${r.n}" step="any" inputmode="decimal"><span>${esc(m.unit.trim())}</span>`;
+    } else {
+      inner = `<label for="rule-${r.id}">The ${esc(shortName(origTitle(r.doc)))} must say</label><div class="row"><input type="text" id="rule-${r.id}" data-rule="${r.id}" value="${esc(r.words)}">`;
+    }
+    return `<div class="ez-edit">${inner}<button class="ez-small" data-ez="rule-del" data-id="${r.id}">Remove</button></div></div>`;
+  };
+  return `<h2>Change your firm's checklist</h2>
+    <p class="muted">Change a number or the wording, then press Save. I'll check all five documents again. Changes stay in this browser tab.</p>
+    ${d.map(row).join("") || `<p>No rules yet.</p>`}
+    <div class="ez-edit"><label for="rule-new-words">Add a rule: a document must say certain words</label>
+      <div class="row"><select id="rule-new-doc" aria-label="Which document">${ORIGINAL_DOCS.map((x) => `<option value="${esc(x.id)}">${esc(docName(x.id))}</option>`).join("")}</select></div>
+      <div class="row" style="margin-top:8px"><input type="text" id="rule-new-words" placeholder="For example: interest on deposits"><button class="ez-small" data-ez="rule-add">Add</button></div></div>
+    ${ezRulesEdit.msg ? `<p class="ez-why">${esc(ezRulesEdit.msg)}</p>` : ""}
+    <div class="ez-act"><button class="ez-big ez-go" data-ez="rules-save">Save and check again</button>
+    <button class="ez-big ez-alt" data-ez="rules-cancel">Cancel</button></div>`;
+}
+function readRuleInputs() {
+  for (const r of ezRulesEdit.draft) {
+    const el = $("rule-" + r.id); if (!el) continue;
+    if (r.kind === "words") r.words = el.value.trim();
+    else { const v = parseFloat(el.value); r.bad = !Number.isFinite(v) || v < 0; if (!r.bad) r.n = v; }
+  }
 }
 function ezCount(i, n) {
   const items = easyItems(), raised = items.filter((f) => decisions[f.key] === "raise").length;
@@ -866,12 +933,14 @@ function screenWords() {
   const n = result.findings.length;
   if (ezTrick) return ezTrick.caught && ezTrick.caught.length ? `Caught it. ${ezTrick.caught[0].summary}` : `Try to trick me. Change the number in the sentence, then press the button and I'll check all five documents again.`;
   if (ezSrc) { const d = docs.find((x) => x.id === ezSrc.docId); const t = d ? (d.text.split("\n")[ezSrc.line - 1] || "") : ""; return `The ${shortName(origTitle(ezSrc.docId))}, line ${ezSrc.line}. ${t.replace(/[#*|]/g, " ")}`; }
+  if (ezRulesEdit) return `Change your firm's checklist. Change a number or the wording, then press Save, and I'll check all five documents again.`;
   if (ezCheck) return `Here is how you can check my work. Every problem shows the documents' own words, and you can open each document at that sentence. I don't make up quotes: if a sentence isn't in the document word for word, I throw it out. I list everything I compared, not only the problems. I don't check whether the law is still current, or anything outside these five documents. And every step is recorded.`;
   if (easyIdx < 0) return `I read the five documents in the Maple Ridge Towers disclosure package. I found ${n} places where they don't agree with each other. I'll show you each one, and you decide what to do about it.`;
   if (easyIdx < n) {
     const f = easyItems()[easyIdx], st = stepFor(result, decisions, f.key);
     return `Problem ${easyIdx + 1} of ${n}. ${f.label}. ${f.sources.map((s) => `The ${shortName(origTitle(s.docId))} says ${s.display || s.quote}.`).join(" ")} ${st.note || ""} Why it matters: ${f.why}`;
   }
+  if (easyIdx === n) { const cl = result.checklist || [], bad = cl.filter((c) => c.status !== "met"); return `One more check: your firm's own checklist. ${bad.length ? `${bad.length} of ${cl.length} rules are not met. ${bad.map((c) => `${c.label}. ${c.detail}`).join(" ")}` : `All ${cl.length} rules are met.`}`; }
   const p = progress(result, decisions);
   return `All ${n} done. You put ${p.raise} on the fix list, and noted ${p.note} on the file. ${unlocked() ? "Your documents are ready to download." : "Type your name to approve the fix list."}`;
 }
@@ -897,12 +966,14 @@ async function readScreen() {
 const readBtn = () => CAN_READ ? `<button class="ez-small" data-ez="read" aria-pressed="${readOn}">${readOn ? "Stop reading aloud" : "Read it to me"}</button>` : "";
 function renderEasy() {
   const n = result.findings.length, el = $("easy"), items = easyItems();
-  if (easyIdx >= n) easyIdx = n;
+  if (easyIdx > n + 1) easyIdx = n + 1;
   let h = "";
   if (ezTrick) {
     h = renderTrick();
   } else if (ezSrc && docs.some((d) => d.id === ezSrc.docId)) {
     h = renderSource();
+  } else if (ezRulesEdit) {
+    h = renderRulesEdit();
   } else if (ezCheck) {
     h = renderCheck();
   } else if (easyIdx < 0) {
@@ -913,11 +984,11 @@ function renderEasy() {
       ${ezReading()}
       <h1 class="${after(2.3)}">I read the five documents in the Maple Ridge Towers disclosure package.</h1>
       <p class="lead${after(2.5)}">I found <b>${n} places where they don't agree with each other.</b></p>
-      <p class="${after(2.7)}">I'll show you each one, with the exact sentences side by side. You decide what to fix before buyers see it. At the end I write the fix list for your drafting team, for you to approve.</p>
+      <p class="${after(2.7)}">I'll show you each one, with the exact sentences side by side. You decide what to fix before buyers see it. Then I check your firm's own checklist, and write the fix list for your drafting team, for you to approve.</p>
       <p class="muted${after(2.7)}">About five minutes. Nothing to install, no sign-in. The documents are made up for this demonstration, and nothing you do here is sent anywhere.</p>
       <div class="ez-act${anim ? ` ez-in" style="animation-delay:2.9s` : ""}"><button class="ez-big ez-go" data-ez="next">Show me the first one</button>
       <button class="ez-big ez-alt" data-ez="trick">Or first, try to trick Grace<small>Change a number in a document and watch her catch it</small></button></div>
-      <p style="margin-top:22px"><button class="ez-small" data-ez="check">How can I check Grace's work?</button><button class="ez-small" data-ez="big">${document.body.classList.contains("big") ? "Smaller text" : "Larger text"}</button>${readBtn()}${SHAREABLE ? `<button class="ez-small" data-ez="share">Send this to a colleague</button>` : ""}</p>
+      <p style="margin-top:22px"><button class="ez-small" data-ez="check">How can I check Grace's work?</button><button class="ez-small" data-ez="rules">Your firm's checklist</button><button class="ez-small" data-ez="big">${document.body.classList.contains("big") ? "Smaller text" : "Larger text"}</button>${readBtn()}${SHAREABLE ? `<button class="ez-small" data-ez="share">Send this to a colleague</button>` : ""}</p>
       <p class="muted" id="ez-share-box"></p>
       <p class="muted" style="margin-top:28px;border-top:1px solid var(--line);padding-top:14px">Made by XIO AI Inc., Toronto. Grace is an AI assistant. A lawyer makes every decision.</p>`;
     ezWelcomed = true;
@@ -937,10 +1008,13 @@ function renderEasy() {
       <button class="ez-big ez-go" data-ez="raise">Fix it before buyers see it<small>It goes on the fix list</small></button>
       <button class="ez-big ez-alt" data-ez="note">Leave it, note it on the file</button></div>
       `;
+  } else if (easyIdx === n) {
+    h = renderRules();
   } else {
     const p = progress(result, decisions), ok = unlocked();
     h = `<div class="ez-face"><svg class="ez-tick" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M14 27l8 8 16-17"/></svg><div><b style="font-size:1.25em">All ${n} done.</b><br><span class="muted">Grace wrote the fix list from your choices.</span></div></div>
       <p class="lead">You put <b>${p.raise}</b> on the fix list and noted <b>${p.note}</b> on the file.</p>
+      ${(() => { const cl = result.checklist || [], b = cl.filter((c) => c.status !== "met").length; return cl.length ? `<p>Your firm's checklist: <b>${b ? `${b} of ${cl.length} rules not met` : `all ${cl.length} rules met`}</b>${b ? (decisions.checklist === "note" ? ", noted on the file." : ", in their own section of the fix list.") : "."} <button class="ez-small" data-ez="rules">See the checklist</button></p>` : ""; })()}
       ${p.left ? `<p class="ez-why">${p.left} still need your decision. <button class="ez-small" data-ez="first-open">Show me</button></p>` : ""}
       <p>Here is the start of the fix list I wrote for your drafting team:</p>
       <div class="ez-letter ez-in">${esc(requisitionLetter(result, approval, decisions).split("\n").slice(0, 40).join("\n"))}\n…</div>
@@ -972,6 +1046,24 @@ async function shareLink() {
   if (box) box.innerHTML = ok ? `Copied. Paste it into an email or a Teams message. The link is <b>${esc(url)}</b>` : `Copy this link and send it: <b>${esc(url)}</b>`;
   if (ok) toast("Link copied");
 }
+function saveRules() {
+  readRuleInputs();
+  const d = ezRulesEdit.draft;
+  if (d.some((r) => r.bad)) { ezRulesEdit.msg = "Each number has to be a number of zero or more."; return renderEasy(); }
+  const kept = d.filter((r) => r.kind !== "words" || r.words).map(({ bad, ...r }) => r);
+  const before = rules.map((r) => ruleLabel(r, ORIGINAL_DOCS)), after = kept.map((r) => ruleLabel(r, ORIGINAL_DOCS));
+  ezRulesEdit = null;
+  if (before.join("|") === after.join("|")) return renderEasy();
+  const wasApproved = unlocked();
+  rules = kept;
+  log_("checklist.changed", { reason: `${after.length} rules` });
+  run("Firm checklist changed");
+  const bad = (result.checklist || []).filter((c) => c.status !== "met").length;
+  ezFlashMsg = "";
+  toast(`Checked again: ${bad} of ${result.checklist.length} rules not met`);
+  if (wasApproved) toast("The checklist changed, so downloads are locked until a lawyer approves again");
+  return renderEasy();
+}
 function easyDecide(call) {
   const f = easyItems()[easyIdx]; if (!f) return;
   decisions[f.key] = call;
@@ -990,6 +1082,13 @@ $("easy").addEventListener("click", (e) => {
   if (a === "trick-again") { const tg = ezTrick.target, from = ezTrick.from; trickRestore(); ezTrick = { target: tg, from }; return renderEasy(); }
   if (a === "trick-done") { trickRestore(); return renderEasy(); }
   if (ezTrick) trickRestore();
+  if (a === "rule-del") { readRuleInputs(); ezRulesEdit.draft = ezRulesEdit.draft.filter((r) => r.id !== b.dataset.id); ezRulesEdit.msg = ""; return renderEasy(); }
+  if (a === "rule-add") { readRuleInputs(); const w = $("rule-new-words").value.trim(); if (!w) { ezRulesEdit.msg = "Type the words the document must say, then press Add."; return renderEasy(); } ezRulesEdit.draft.push({ id: "u" + Date.now().toString(36), kind: "words", doc: $("rule-new-doc").value, words: w.slice(0, 120) }); ezRulesEdit.msg = ""; return renderEasy(); }
+  if (a === "rules-save") return saveRules();
+  if (a === "rules-cancel") { ezRulesEdit = null; return renderEasy(); }
+  if (a === "rules-edit") { ezRulesEdit = { draft: rules.map((r) => ({ ...r })), msg: "" }; return renderEasy(); }
+  if (a === "rules") { ezSrc = null; ezCheck = false; easyIdx = n; return renderEasy(); }
+  if (a === "rules-fix" || a === "rules-note") { decisions.checklist = a === "rules-fix" ? "raise" : "note"; log_("item.decided", { reason: `Firm checklist: ${a === "rules-fix" ? "put the rules not met on the fix list" : "note on file"}` }); renderIssues(); renderSheet(); ezFlashMsg = ""; easyIdx = n + 1; return renderEasy(); }
   if (a === "src") { ezSrc = { docId: b.dataset.doc, line: +b.dataset.line, from: easyIdx }; return renderEasy(); }
   if (a === "src-back") { ezSrc = null; return renderEasy(); }
   if (a === "check") { ezCheck = true; return renderEasy(); }
@@ -1007,7 +1106,7 @@ $("easy").addEventListener("click", (e) => {
   if (a === "ask") { stopReading(); readOn = false; const f = easyItems()[easyIdx]; setMode(false); show("grace"); bubble("u", esc(`Item ${f.number}: ${f.label}`)); graceSay(stepFor(result, decisions, f.key)); setTimeout(() => $("q").focus(), 50); }
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "ez-name") { if (approveAs(e.target.value)) renderEasy(); } if (e.key === "Enter" && e.target.id === "ez-trick") trickCheck(); });
-$("mode-btn").onclick = () => { if (ezTrick) trickRestore(); ezSrc = null; ezCheck = false; stopReading(); readOn = false; setMode(!document.body.classList.contains("easy")); };
+$("mode-btn").onclick = () => { if (ezTrick) trickRestore(); ezSrc = null; ezCheck = false; ezRulesEdit = null; stopReading(); readOn = false; setMode(!document.body.classList.contains("easy")); };
 
 // ---------- start ----------
 $("limit-grace").textContent = LIVE

@@ -65,6 +65,20 @@ same calls and sign-off.
 - **Read it to me:** Grace reads each screen aloud with the device's own voice (no key needed), or with the ElevenLabs voice when that key is set.
 - Phones set to reduce motion get the same screens with no animation.
 
+### The firm's checklist
+
+After the twelve disagreements, Grace checks the package against the firm's own drafting rules
+(the playbook idea from Spellbook and LQ.AI). The demo ships seven sample rules in
+`SAMPLE_CHECKLIST` (`engine/engine.mjs`): a figure that must equal, stay under or reach a number
+(10 days to rescind, deposits no more than 20%, leases of at least 12 months), a ratio (reserve
+contribution at least 10% of the yearly budget, worked out per document), and wording a document
+must contain ("held in trust" in the agreement). Each result is Met, Not met or Missing, and quotes
+the exact line it rests on. The lawyer can put the rules not met on the fix list (their own lettered
+section) or note them on file, and can change a number, remove a rule or add a required phrase on
+screen; the change re-runs the check, goes in the activity record, and changes the report fingerprint,
+so an earlier sign-off no longer matches. The checklist also appears in the full view, the memo, the
+print pack and an Excel sheet, and Grace answers "does it meet our checklist?".
+
 ## Sharing a link (hosted)
 
 `node hosted.mjs` (the `start` script) serves the page on `0.0.0.0:$PORT` for a host such as Railway.

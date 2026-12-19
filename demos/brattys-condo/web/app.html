@@ -875,7 +875,11 @@ function readRuleInputs() {
 }
 // Compare a revised document with the version buyers have: every changed line, which change a figure,
 // and what the revision does to the disagreements (the comparison idea from Harvey and Litera).
-function cmpWords(parts, tag) { return parts.map((x) => (x.ch && x.t.trim() ? `<${tag}>${esc(x.t)}</${tag}>` : esc(x.t))).join(""); }
+function cmpWords(parts, tag) {
+  let h = "", open = false;
+  for (const x of parts) { if (x.ch && !open) { h += `<${tag}>`; open = true; } if (!x.ch && open) { h += `</${tag}>`; open = false; } h += esc(x.t); }
+  return open ? h + `</${tag}>` : h;
+}
 function renderCompare() {
   const c = ezCompare;
   if (!c.res) {

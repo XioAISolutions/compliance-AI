@@ -460,6 +460,8 @@ export function wordDiff(before, after) {
   const A = before.split(/(\s+)/), B = after.split(/(\s+)/);
   const ops = lcsPairs(A, B), x = [], y = [];
   for (const [o, i, j] of ops) { if (o === "=") { x.push({ t: A[i] }); y.push({ t: B[j] }); } else if (o === "-") x.push({ t: A[i], ch: true }); else y.push({ t: B[j], ch: true }); }
+  const join = (arr) => arr.forEach((v, i) => { if (!v.ch && !v.t.trim() && arr[i - 1] && arr[i - 1].ch && arr[i + 1] && arr[i + 1].ch) v.ch = true; });
+  join(x); join(y);
   return { before: x, after: y };
 }
 

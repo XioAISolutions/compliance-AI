@@ -2,7 +2,7 @@
 // She answers only from the checker's verified result (every quote in an answer
 // has already passed the word-for-word check) and from fixed, reviewed wording
 // about how the tool works. She never generates facts. Deterministic and offline.
-import { FACT_TYPES, PRIORITY, verifyFact, shortName, docTitle, canExport } from "./engine.mjs";
+import { FACT_TYPES, PRIORITY, verifyFact, shortName, docTitle, canExport, precedentLine } from "./engine.mjs";
 
 const PRIORITY_WHY = {
   rescission_days: "it decides how long a purchaser can walk away",
@@ -102,6 +102,16 @@ export function ask(question, state) {
 
   if (/(ready to|let'?s|i'?ll|i want to) (approve|sign)|approve (it|this|the report|now)|sign (it )?off now/.test(q)) {
     return { ...wrapUp(result, decisions), text: "Enter the reviewing lawyer's name to approve this exact report. Your fix list, client note and memo unlock once it's approved." };
+  }
+
+  if (/precedent|earlier project|past project|last project|previous project|worded (it|this|that)? ?before|how did we (word|draft|write)|birch hill|lakeshore/.test(q)) {
+    const pr = result.precedent || [];
+    return {
+      kind: "precedent",
+      text: pr.length ? `I compared this package with your two earlier projects for the same developer. On ${pr.length} items they settle which document is out of line:` : "Your earlier projects don't speak to any of the problems in this package.",
+      list: pr.map((x) => `${x.label}: ${precedentLine(x)}`),
+      chips: chips(),
+    };
   }
 
   if (/defined terms?|definitions?|undefined|cross.?ref|schedules?\b|attached/.test(q)) {
@@ -413,7 +423,10 @@ export function requisitionLetter(result, approval, decisions = {}) {
     const fix = f.authority
       ? `bring every document in line with the statute (counsel to confirm the current wording): ${docs}.`
       : `confirm the right figure with the client, then make ${f.sources.length > 1 ? "these documents agree" : "this document match"}: ${docs}.`;
-    return `${i + 1}. ${f.label}\n${said}${law}\n   To correct: ${fix}`;
+    const pr = (result.precedent || []).find((x) => x.key === f.key);
+    const ew = pr && pr.departs.length ? pr.earlier.find((x) => x.docId === pr.departs[0].docId) : null;
+    const prec = pr ? `\n   Earlier projects: ${precedentLine(pr)}${ew ? ` Wording used in ${ew.project}, ${shortName(ew.docTitle)}, line ${ew.line}: "${ew.quote}"` : ""}` : "";
+    return `${i + 1}. ${f.label}\n${said}${law}${prec}\n   To correct: ${fix}`;
   });
   return [
     "DRAFT FOR REVIEW BY THE RESPONSIBLE LAWYER. NOT SENT.",

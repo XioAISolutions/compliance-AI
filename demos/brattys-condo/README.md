@@ -84,6 +84,18 @@ and "Open rules I saved before" reads it back in the browser (nothing is stored 
 checked rule by rule before use (`readRulesFile`): only known figures, comparisons and documents, and
 plain wording of up to 120 characters, at most 50 rules; anything else is refused and nothing changes.
 
+### Earlier projects (precedent)
+
+Grace compares the package with two earlier made-up projects for the same developer, Birch Hill
+Residences (2023) and Lakeshore Commons (2025), in `docs/precedents/` (the DraftWise idea). Their
+clauses are read and checked word for word like any other figure (`precedentSources`). For terms that
+should not change between projects (rescission period, total deposits, minimum lease, pet limit),
+`precedentCompare` says what the earlier projects said and which current document departs: both earlier
+projects said 10 days, so the agreement of purchase and sale is the one out of line. The problem screen
+shows this with a "Show their wording" button; the fix list adds the earlier wording for the departing
+document; there is an Excel "Earlier projects" sheet and Grace answers "how did we word this before?".
+Figures that are specific to each project (unit counts, dates, budgets) are not compared.
+
 ### Defined terms and schedules
 
 After the firm checklist, Grace checks drafting slips a buyer's lawyer would notice (the Definely idea):

@@ -143,6 +143,17 @@ check(!verifyAudit(log).ok && verifyAudit(log).brokenAt === 2, "Changing an old 
   check(ti.map((t) => `${t.kind}:${t.term}`).join("|") === "undefined:Balance Due on Closing|schedule:Schedule F|unused:Interim Occupancy Fee", "Defined terms: one undefined term, one missing schedule, one unused definition", ti.map((t) => t.term).join(", "));
   check(ti.every((t) => dirty.find((d) => d.id === t.docId).text.split("\n")[t.line - 1].trim() === t.quote), "Every defined-terms quote is the exact line it cites");
   check(/Drafting check: defined terms and schedules/.test(requisitionLetter(r, null, {})) && !/Drafting check/.test(requisitionLetter(r, null, { terms: "note" })), "Defined-terms items go on the fix list unless noted on file");
+  const { precedentCompare, precedentLine, precedentSources } = await import("./engine/engine.mjs");
+  const { loadPrecedents } = await import("./engine/load.mjs");
+  const lib = loadPrecedents(new URL("./docs/precedents", import.meta.url).pathname);
+  const ps = precedentSources(lib);
+  check(ps.length === 20 && ps.every((x) => lib.find((p) => p.project === x.project).docs.find((d) => d.id === x.docId).text.split("\n")[x.line - 1].trim() === x.quote), "Earlier-project wording: 20 clauses read, each the exact line it cites");
+  r.precedent = precedentCompare(r, lib);
+  const pmap = Object.fromEntries(r.precedent.map((x) => [x.key, x.departs.map((d) => d.docId).join()]));
+  check(r.precedent.length === 4 && pmap.rescission_days === "04-agreement-of-purchase-and-sale" && pmap.deposit_pct === "04-agreement-of-purchase-and-sale" && pmap.pet_limit === "02-declaration" && pmap.min_lease_months === "02-declaration", "Earlier projects settle which document departs on 4 items", JSON.stringify(pmap));
+  check(/Birch Hill Residences \(2023\) and Lakeshore Commons \(2025\) both said 10 days, so the agreement of purchase and sale is the one that departs/.test(precedentLine(r.precedent.find((x) => x.key === "rescission_days"))), "Precedent line names both projects and the departing document");
+  check(/Earlier projects: .*Wording used in Lakeshore Commons, agreement of purchase and sale, line 13/.test(requisitionLetter(r, null, {})), "Fix list carries the earlier wording for the departing document");
+  delete r.precedent;
   const { compareVersions } = await import("./engine/engine.mjs");
   const revised = readFileSync(new URL("./docs/revisions/01-disclosure-statement-revised.md", import.meta.url), "utf8");
   const cv = compareVersions(dirty, "01-disclosure-statement", revised);

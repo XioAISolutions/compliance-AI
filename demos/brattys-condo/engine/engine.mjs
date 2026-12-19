@@ -499,6 +499,50 @@ export function runTermsCheck(docs) {
 }
 
 // ---------------------------------------------------------------------------
+// Past-project precedent (the DraftWise idea): how the firm worded the same
+// clause in its earlier projects for this developer. Every earlier clause is
+// read and checked word for word like any other figure. For terms that should
+// not change from project to project, it says which current document departs.
+// ---------------------------------------------------------------------------
+
+export const PRECEDENT_STEADY = ["rescission_days", "deposit_pct", "min_lease_months", "pet_limit"];
+export function precedentSources(library) {
+  const out = [];
+  for (const p of library) {
+    for (const f of extractReference(p.docs)) {
+      const v = verifyFact(f, p.docs);
+      if (!v.ok) continue;
+      const type = TYPE_BY_KEY[f.key.split(":")[0]];
+      out.push({ project: p.project, year: p.year, key: f.key, docId: f.docId, docTitle: v.fact.docTitle, line: v.fact.line, quote: f.quote, value: f.value, display: displayValue(type.kind, f.value) });
+    }
+  }
+  return out.sort((a, b) => b.year - a.year);
+}
+export function precedentCompare(result, library) {
+  const all = precedentSources(library);
+  const out = [];
+  for (const f of result.findings) {
+    const key = f.key.split(":")[0];
+    if (!PRECEDENT_STEADY.includes(key)) continue;
+    const earlier = all.filter((x) => x.key === key);
+    if (!earlier.length) continue;
+    const values = [...new Set(earlier.map((x) => x.value))];
+    const projects = [...new Set(earlier.slice().sort((a, b) => a.year - b.year).map((x) => `${x.project} (${x.year})`))];
+    const steady = values.length === 1;
+    const departs = steady ? f.sources.filter((s) => s.value !== values[0]).map((s) => ({ docId: s.docId, docTitle: s.docTitle, line: s.line, display: s.display })) : [];
+    out.push({ key: f.key, label: f.label, projects, steady, display: steady ? earlier[0].display : null, departs, earlier });
+  }
+  return out;
+}
+// One line in plain words, for the screen, the fix list and Grace.
+export function precedentLine(p) {
+  const who = p.projects.length === 2 ? `${p.projects[0]} and ${p.projects[1]} both said` : p.projects.length > 2 ? `All ${p.projects.length} earlier projects said` : `${p.projects[0]} said`;
+  if (!p.steady) return `Your earlier projects don't agree with each other on this, so they don't settle it.`;
+  const unit = p.key.startsWith("pet_limit") ? " pets per unit" : "";
+  return `${who} ${p.display}${unit}${p.departs.length ? `, so the ${p.departs.map((d) => shortName(d.docTitle)).join(" and the ")} is the one that departs.` : ", and so does this package."}`;
+}
+
+// ---------------------------------------------------------------------------
 // Comparing a revised document with the version buyers already have.
 // Lists every changed line, says which change a figure, and re-runs the whole
 // check to show which disagreements a revision creates, fixes or changes.

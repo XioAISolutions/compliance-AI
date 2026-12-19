@@ -237,6 +237,9 @@
   .ez-chg .side { font:.92em/1.5 Georgia, serif; margin:4px 0 } .ez-chg .side small { display:block; font:600 .8em/1.4 inherit; color:#5b6474; font-family:inherit }
   .ez-chg .side mark { background:var(--hl); padding:0 2px; border-radius:2px } .ez-chg .side del { background:#fbe3e3; text-decoration:line-through; padding:0 2px }
   .ez-effects { background:#fff; border:2px solid var(--accent); border-radius:12px; padding:12px 16px; margin:12px 0 } .ez-effects li { margin:6px 0 }
+  .ez-prec { background:#f3f6fb; border:1px solid var(--line); border-left:6px solid var(--accent); border-radius:12px; padding:12px 16px; margin:12px 0 }
+  .ez-prec b { display:block; margin-bottom:4px } .ez-prec .pq { font:.9em/1.5 Georgia, serif; background:#fff; border:1px solid var(--line); border-radius:8px; padding:8px 10px; margin:8px 0 }
+  .ez-prec .pq small { display:block; font:600 .78em/1.4 system-ui, sans-serif; color:#5b6474 }
   .ez-list { list-style:none; padding:0; margin:8px 0 }
   .ez-list li { background:#fff; border:1px solid var(--line); border-left:6px solid var(--high); border-radius:10px; padding:9px 14px; margin:8px 0; font-size:.9em }
   .ez-list li.good { border-left-color:var(--ok) }
@@ -323,6 +326,7 @@
 __ENGINE__
 const ORIGINAL_DOCS = __DOCS__;
 const REVISED_SAMPLE = __REVISED__;
+const PRECEDENTS = __PRECEDENTS__;
 const MODE = "__MODE__";
 const LIVE = __LIVE__;
 const VOICE = __VOICE__;
@@ -367,6 +371,7 @@ function renderAudit() {
 // ---------- the check ----------
 function run(why) {
   result = runCheck(docs, undefined, rules);
+  result.precedent = precedentCompare(result, PRECEDENTS);
   log_("check.run", { reason: why, findings: result.findings.length, reportHash: reportHash(result) });
   for (const k of Object.keys(decisions)) if (k !== "checklist" && k !== "terms" && !result.findings.some((f) => f.key === k)) delete decisions[k];
   renderAll();
@@ -393,7 +398,7 @@ function renderIssues() {
   const fs = byPriority(result.findings);
   $("view-issues").innerHTML = fs.length ? fs.map((f) => {
     const d = decisions[f.key];
-    const extra = [f.computed ? `Recomputing from Schedule D gives ${f.computed.display} a month, which supports the budget statement.` : "", f.authority ? `${f.authority.citation}. ${f.authority.note}` : ""].filter(Boolean).join(" ");
+    const extra = [f.computed ? `Recomputing from Schedule D gives ${f.computed.display} a month, which supports the budget statement.` : "", f.authority ? `${f.authority.citation}. ${f.authority.note}` : "", (() => { const pr = (result.precedent || []).find((x) => x.key === f.key); return pr ? `Earlier projects: ${precedentLine(pr)}` : ""; })()].filter(Boolean).join(" ");
     return `<div class="issue" id="i-${f.number}">
       <button class="ihead" data-open="${f.number}"><span class="n">${f.number}</span><span class="sev ${f.severity}" title="${f.severity}"></span><span class="t"><b>${esc(f.label)}</b><small>${esc(f.summary)}</small></span><span class="pill ${d || ""}">${d === "raise" ? "Raise" : d === "note" ? "Note" : "Open"}</span></button>
       <div class="ibody" hidden>
@@ -633,6 +638,7 @@ function registerSheets() {
     { name: "Issues", columns: [{ header: "Item", width: 6 }, { header: "What disagrees", width: 30 }, { header: "Severity", width: 10 }, { header: "Lawyer's call", width: 28 }, { header: "Document", width: 26 }, { header: "Line", width: 6 }, { header: "Exact wording", width: 70 }, { header: "Figure", width: 16 }, { header: "Why it matters", width: 60 }], rows: registerRows() },
     { name: "Everything compared", columns: [{ header: "Result", width: 12 }, { header: "What was compared", width: 50 }, { header: "What the documents say", width: 90 }], rows: [...byPriority(result.findings).map((f) => ["Disagrees", f.label, f.sources.map((s) => `${docName(s.docId)} (line ${s.line}): ${s.display || s.quote}`).join("; ")]), ...result.passed.map((x) => ["Fine", x.label, x.detail])] },
     { name: "Firm checklist", columns: [{ header: "Result", width: 10 }, { header: "Rule", width: 56 }, { header: "What the documents say", width: 60 }, { header: "Exact wording", width: 90 }], rows: (result.checklist || []).map((c) => [c.status === "met" ? "Met" : c.status === "missing" ? "Missing" : "Not met", c.label, c.detail, c.sources.filter((x) => !x.ok || c.status === "met").map((x) => `${docName(x.docId)}, line ${x.line}: ${x.quote}`).join("; ")]) },
+    { name: "Earlier projects", columns: [{ header: "Item", width: 30 }, { header: "What your earlier projects show", width: 70 }, { header: "Project", width: 26 }, { header: "Document", width: 30 }, { header: "Line", width: 6 }, { header: "Exact wording", width: 90 }], rows: (result.precedent || []).flatMap((p) => p.earlier.map((e) => [p.label, precedentLine(p), `${e.project} (${e.year})`, cap(shortName(e.docTitle)), e.line, e.quote])) },
     { name: "Defined terms", columns: [{ header: "What", width: 30 }, { header: "Term", width: 30 }, { header: "Document", width: 30 }, { header: "Line", width: 6 }, { header: "Exact wording", width: 90 }], rows: ((result.terms || {}).items || []).map((x) => [x.kind === "undefined" ? "Used but not defined" : x.kind === "unused" ? "Defined but not used" : "Schedule not attached", x.term, docName(x.docId), x.line, x.quote]) },
     { name: "Activity record", columns: [{ header: "#", width: 5 }, { header: "Time (UTC)", width: 22 }, { header: "What happened", width: 30 }, { header: "Detail", width: 60 }, { header: "Fingerprint", width: 70 }], rows: log.map((e) => [e.seq, e.ts, LABEL[e.type] || e.type, e.data ? Object.entries(e.data).filter(([k]) => k !== "reportHash").map(([k, v]) => `${k}: ${v}`).join("; ") : "", e.hash]) },
     { name: "Sign-off", columns: [{ header: "Field", width: 24 }, { header: "Value", width: 80 }], rows: [["Approved by", approval ? approval.reviewer : ""], ["Approved at (UTC)", approval ? approval.ts : ""], ["Report fingerprint", reportHash(result)], ["Items", result.findings.length], ["Raise", p.raise], ["Note on file", p.note], ["Documents", "Fictional demonstration data: Maple Ridge Towers"]] },
@@ -771,7 +777,7 @@ function setMode(easy) {
   $("mode-btn").textContent = easy ? "Full view" : "Simple view";
   if (easy) renderEasy();
 }
-let ezLetterSeen = 0, ezFlashMsg = "", ezWelcomed = false, ezTrick = null, readOn = false, ezSrc = null, ezCheck = false, ezFakeLogged = false, ezRulesEdit = null, ezCompare = null;
+let ezLetterSeen = 0, ezFlashMsg = "", ezWelcomed = false, ezTrick = null, readOn = false, ezSrc = null, ezCheck = false, ezFakeLogged = false, ezRulesEdit = null, ezCompare = null, ezPrecOpen = {};
 // One card per document quote. "See it in the document" opens the whole document at that line,
 // the way CoCounsel's verbatim cells and OpenContracts' inline highlights let a lawyer check the source.
 function ezCard(s, key, k, base, link = true) {
@@ -959,6 +965,14 @@ function renderTerms() {
       <button class="ez-big ez-go" data-ez="terms-fix">Put the ${items.length} on the fix list<small>In their own section, at the end</small></button>
       <button class="ez-big ez-alt" data-ez="terms-note">Leave them off, note it on the file</button>` : `<button class="ez-big ez-go" data-ez="skip">Go on</button>`}</div>`;
 }
+// How the firm worded this in its earlier projects for the same developer (the DraftWise idea).
+function ezPrecBox(f) {
+  const p = (result.precedent || []).find((x) => x.key === f.key);
+  if (!p) return "";
+  const open = !!ezPrecOpen[f.key];
+  const quotes = open ? p.earlier.slice().sort((a, b) => a.year - b.year || a.docId.localeCompare(b.docId)).map((e) => `<div class="pq"><small>${esc(e.project)} (${e.year}), ${esc(shortName(e.docTitle))}, line ${e.line} · ✓ found word for word</small>“${esc(e.quote)}”</div>`).join("") : "";
+  return `<div class="ez-prec ez-in" style="animation-delay:.5s"><b>Your earlier projects</b>${esc(precedentLine(p))}${quotes}<div><button class="ez-small" data-ez="prec" data-key="${esc(f.key)}">${open ? "Hide their wording" : "Show their wording"}</button></div></div>`;
+}
 function ezCount(i, n) {
   const items = easyItems(), raised = items.filter((f) => decisions[f.key] === "raise").length;
   const pop = raised !== ezLetterSeen; ezLetterSeen = raised;
@@ -1037,7 +1051,8 @@ function screenWords() {
   if (easyIdx < 0) return `I read the five documents in the Maple Ridge Towers disclosure package. I found ${n} places where they don't agree with each other. I'll show you each one, and you decide what to do about it.`;
   if (easyIdx < n) {
     const f = easyItems()[easyIdx], st = stepFor(result, decisions, f.key);
-    return `Problem ${easyIdx + 1} of ${n}. ${f.label}. ${f.sources.map((s) => `The ${shortName(origTitle(s.docId))} says ${s.display || s.quote}.`).join(" ")} ${st.note || ""} Why it matters: ${f.why}`;
+    const pr = (result.precedent || []).find((x) => x.key === f.key);
+    return `Problem ${easyIdx + 1} of ${n}. ${f.label}. ${f.sources.map((s) => `The ${shortName(origTitle(s.docId))} says ${s.display || s.quote}.`).join(" ")} ${st.note || ""} Why it matters: ${f.why}${pr ? ` Your earlier projects: ${precedentLine(pr)}` : ""}`;
   }
   if (easyIdx === n + 1) { const ti = (result.terms || {}).items || []; return `Last check: defined terms and schedules. ${ti.length ? `${ti.length} to look at. ${ti.map((x) => `${termText(x)}.`).join(" ")}` : "Nothing to fix."}`; }
   if (easyIdx === n) { const cl = result.checklist || [], bad = cl.filter((c) => c.status !== "met"); return `Your firm's own checklist. ${bad.length ? `${bad.length} of ${cl.length} rules are not met. ${bad.map((c) => `${c.label}. ${c.detail}`).join(" ")}` : `All ${cl.length} rules are met.`}`; }
@@ -1104,6 +1119,7 @@ function renderEasy() {
       ${f.sources.map((s, k) => ezCard(s, f.key, k, 0.1)).join("")}
       ${st.note ? `<div class="ez-say ez-in" style="animation-delay:.45s">${MINI()}<p>${esc(st.note)}</p></div>` : ""}
       <div class="ez-why"><b>Why it matters</b>${esc(f.why)}</div>
+      ${ezPrecBox(f)}
       ${call ? `<div class="ez-done">You chose: <b>${esc(DECISIONS[call])}</b></div>` : ""}
       <p style="margin-top:4px">${easyIdx > 0 ? `<button class="ez-small" data-ez="back">Go back</button>` : `<button class="ez-small" data-ez="home">Back to the start</button>`}${call ? `<button class="ez-small" data-ez="skip">Keep my choice and go on</button>` : ""}${readBtn()}<button class="ez-small" data-ez="ask">Ask Grace about this</button></p>
       <div class="ez-act"><p>What would you like to do?</p>
@@ -1220,6 +1236,7 @@ $("easy").addEventListener("click", (e) => {
   if (a === "rule-add") { readRuleInputs(); const w = $("rule-new-words").value.trim(); if (!w) { ezRulesEdit.msg = "Type the words the document must say, then press Add."; return renderEasy(); } ezRulesEdit.draft.push({ id: "u" + Date.now().toString(36), kind: "words", doc: $("rule-new-doc").value, words: w.slice(0, 120) }); ezRulesEdit.msg = ""; return renderEasy(); }
   if (a === "rules-save") return saveRules();
   if (a === "rules-cancel") { ezRulesEdit = null; return renderEasy(); }
+  if (a === "prec") { const k = b.dataset.key; ezPrecOpen[k] = !ezPrecOpen[k]; return renderEasy(); }
   if (a === "cmp") { ezSrc = null; ezCheck = false; ezRulesEdit = null; ezCompare = { from: easyIdx, docId: "01-disclosure-statement", res: null }; return renderEasy(); }
   if (a === "cmp-sample") return runCompare("01-disclosure-statement", REVISED_SAMPLE, "");
   if (a === "cmp-own") { const sel = $("cmp-doc"); if (sel) ezCompare.docId = sel.value; const inp = $("rev-file"); inp.value = ""; inp.click(); return; }

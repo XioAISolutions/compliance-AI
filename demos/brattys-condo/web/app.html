@@ -834,7 +834,7 @@ function renderRules() {
     const cards = c.status === "not_met" ? c.sources.filter((x) => !x.ok).map((x, k) => ezCard(x, "", k, 0.05)).join("") : "";
     return `<li class="${cls}"><span class="mk" aria-hidden="true">${mk}</span><div><b>${esc(c.label)}</b><div class="vals">${c.status === "met" ? "Met. " : c.status === "missing" ? "Missing. " : "Not met. "}${esc(c.detail)}</div>${cards}</div></li>`;
   }).join("");
-  return `<div class="ez-count"><span>One more check</span><span class="ez-chip" title="Items on the fix list so far">On the fix list: ${raised}${call === "raise" ? ` + ${bad.length}` : ""}</span></div>
+  return `<div class="ez-count"><span>Firm checklist</span><span class="ez-chip" title="Items on the fix list so far">On the fix list: ${raised}${call === "raise" ? ` + ${bad.length}` : ""}</span></div>
     <h2 class="ez-in">Your firm's own checklist</h2>
     <p>These are rules your firm sets once, and I check every package against them. ${cl.length ? (bad.length ? `<b>${bad.length} of ${cl.length} are not met.</b>` : `<b>All ${cl.length} are met.</b>`) : "No rules are set yet."}</p>
     <ul class="ez-rules">${li}</ul>
@@ -1040,7 +1040,7 @@ function screenWords() {
     return `Problem ${easyIdx + 1} of ${n}. ${f.label}. ${f.sources.map((s) => `The ${shortName(origTitle(s.docId))} says ${s.display || s.quote}.`).join(" ")} ${st.note || ""} Why it matters: ${f.why}`;
   }
   if (easyIdx === n + 1) { const ti = (result.terms || {}).items || []; return `Last check: defined terms and schedules. ${ti.length ? `${ti.length} to look at. ${ti.map((x) => `${termText(x)}.`).join(" ")}` : "Nothing to fix."}`; }
-  if (easyIdx === n) { const cl = result.checklist || [], bad = cl.filter((c) => c.status !== "met"); return `One more check: your firm's own checklist. ${bad.length ? `${bad.length} of ${cl.length} rules are not met. ${bad.map((c) => `${c.label}. ${c.detail}`).join(" ")}` : `All ${cl.length} rules are met.`}`; }
+  if (easyIdx === n) { const cl = result.checklist || [], bad = cl.filter((c) => c.status !== "met"); return `Your firm's own checklist. ${bad.length ? `${bad.length} of ${cl.length} rules are not met. ${bad.map((c) => `${c.label}. ${c.detail}`).join(" ")}` : `All ${cl.length} rules are met.`}`; }
   const p = progress(result, decisions);
   return `All ${n} done. You put ${p.raise} on the fix list, and noted ${p.note} on the file. ${unlocked() ? "Your documents are ready to download." : "Type your name to approve the fix list."}`;
 }

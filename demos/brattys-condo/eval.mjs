@@ -160,6 +160,14 @@ check(!verifyAudit(log).ok && verifyAudit(log).brokenAt === 2, "Changing an old 
   check(cv.changes.length === 6 && cv.changes.filter((c) => c.kind === "figure").length === 3 && cv.changes.filter((c) => c.kind === "added").length === 1, "Revised statement: all 6 changes found, 3 of them figures", cv.changes.map((c) => c.kind).join(","));
   check(cv.created.map((f) => f.key).join() === "visitor_parking" && cv.fixed.map((f) => f.key).join() === "unit_fee:1204" && cv.altered.map((f) => f.key).join() === "occupancy_first", "Revision effects: creates visitor parking, fixes the unit fee, changes the occupancy date");
   check(compareVersions(dirty, "01-disclosure-statement", dirty[0].text).changes.length === 0, "An unchanged document shows no changes");
+  const { changeList } = await import("./engine/grace.mjs");
+  const draftList = changeList(cv, { calls: { 0: "material", 2: "not" } });
+  check(/^DRAFT FOR REVIEW/m.test(draftList) && /1 material, 1 not material, 4 not decided/.test(draftList), "Change list: unapproved list is marked draft and counts the lawyer's calls");
+  const quotesOk = cv.changes.every((c) => [c.before, c.after].filter(Boolean).every((side) => draftList.includes(`line ${side.line}: “${side.text}”`)));
+  const clVerbatim = cv.changes.every((c) => (!c.before || dirty[0].text.split("\n")[c.before.line - 1] === c.before.text) && (!c.after || revised.split("\n")[c.after.line - 1] === c.after.text));
+  check(quotesOk && clVerbatim, "Change list: every before and after quote is copied word for word from its line");
+  const signed = changeList(cv, { approval: { reviewer: "Margaret Hall", ts: "2026-12-20T03:00:00Z", reportHash: "abc" }, used: true, calls: { 0: "material" } });
+  check(!/DRAFT FOR REVIEW/.test(signed) && /approved by Margaret Hall/.test(signed) && /used in the review: yes/.test(signed) && /- 1\. Visitor parking spaces: 24 → 18/.test(signed), "Change list: approved list names the approver and lists the material change");
 }
 
 console.log(`\n${failures === 0 ? "ALL CHECKS PASSED" : `${failures} CHECK(S) FAILED`}`);

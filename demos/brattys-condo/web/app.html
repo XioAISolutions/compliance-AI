@@ -234,6 +234,8 @@
   .ez-chg .tag { display:inline-block; font-size:.78em; font-weight:700; padding:2px 10px; border-radius:20px; background:#e7ebf2; color:#3b4352; margin-bottom:6px }
   .ez-chg .tag.figure { background:var(--warnbg); color:#8a5a00 } .ez-chg .tag.added { background:var(--okbg); color:var(--ok) } .ez-chg .tag.removed { background:#fbe3e3; color:var(--high) }
   .ez-chg .fig { font-weight:700; margin:2px 0 6px }
+  .ez-chg .calls { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap } .ez-chg .calls button { border:1px solid var(--line); background:#fff; border-radius:20px; padding:8px 14px; font-size:.88em; cursor:pointer; min-height:40px }
+  .ez-chg .calls button.on { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:700 }
   .ez-chg .side { font:.92em/1.5 Georgia, serif; margin:4px 0 } .ez-chg .side small { display:block; font:600 .8em/1.4 inherit; color:#5b6474; font-family:inherit }
   .ez-chg .side mark { background:var(--hl); padding:0 2px; border-radius:2px } .ez-chg .side del { background:#fbe3e3; text-decoration:line-through; padding:0 2px }
   .ez-effects { background:#fff; border:2px solid var(--accent); border-radius:12px; padding:12px 16px; margin:12px 0 } .ez-effects li { margin:6px 0 }
@@ -309,6 +311,7 @@
       <li><button data-ex="client"><span class="fmt w">WORD</span><span><b>Note to the developer</b><small>The same items in plain language, for your client to confirm</small></span></button></li>
       <li><button data-ex="memo"><span class="fmt w">WORD</span><span><b>Review memo for the file</b><small>Every item, the quotes, why it matters and your call</small></span></button></li>
       <li><button data-ex="register"><span class="fmt x">EXCEL</span><span><b>Issues register</b><small>One row per quote with your calls, plus the activity record and the sign-off</small></span></button></li>
+      <li id="ex-changes-li" hidden><button data-ex="changes"><span class="fmt w">WORD</span><span><b>Change list for the revised version</b><small>Every change between the two versions, the exact wording before and after, and your call on each</small></span></button></li>
       <li><button data-ex="pack"><span class="fmt p">PDF</span><span><b>Full review pack</b><small>Everything above in one printable document. Choose Save as PDF.</small></span></button></li>
     </ul>
     <div class="preview" id="ex-preview" hidden>
@@ -360,7 +363,7 @@ function highlight(quote, key) {
 }
 const quoteBtn = (docId, line, quote, key) => `<button class="q" data-doc="${esc(docId)}" data-line="${line}"><small>${esc(docName(docId))}, line ${line}</small><span>${highlight(quote, key)}</span></button>`;
 
-const LABEL = { "check.run": "Check run", "report.approved": "Report approved", "fact.rejected": "Made-up quote rejected", "document.edited": "Document edited", "document.imported": "Own file read in this browser", "item.decided": "Lawyer's call", "export.downloaded": "Exported", "export.copied": "Copied", "grace.live": "Grace answered with checked quotes", "model.read": "Local AI read the documents", "checklist.changed": "Firm checklist changed", "checklist.saved": "Firm checklist downloaded", "checklist.loaded": "Firm checklist opened from a file", "version.compared": "Revised version compared", "version.used": "Revised version used in the review" };
+const LABEL = { "check.run": "Check run", "report.approved": "Report approved", "fact.rejected": "Made-up quote rejected", "document.edited": "Document edited", "document.imported": "Own file read in this browser", "item.decided": "Lawyer's call", "export.downloaded": "Exported", "export.copied": "Copied", "grace.live": "Grace answered with checked quotes", "model.read": "Local AI read the documents", "checklist.changed": "Firm checklist changed", "checklist.saved": "Firm checklist downloaded", "checklist.loaded": "Firm checklist opened from a file", "version.compared": "Revised version compared", "version.used": "Revised version used in the review", "change.called": "Lawyer's call on a change" };
 function log_(type, data) { appendAudit(log, type, data); renderAudit(); if (MODE === "server") fetch("/api/audit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(log[log.length - 1]) }).catch(() => {}); }
 function renderAudit() {
   const v = verifyAudit(log);
@@ -569,6 +572,11 @@ async function graceAsk(text) {
   }
   if (/^(approve|sign off)\s+(as\s+)?(?<n>[A-Za-z][A-Za-z .'-]{1,60})$/i.test(t) && !/^(approve|sign off) (it|this|now|the report)$/i.test(t)) return approveAs(t.replace(/^(approve|sign off)\s+(as\s+)?/i, ""));
   if (/^(export|download|open exports?)\b/i.test(t)) { openSheet(); return graceSay({ text: unlocked() ? "The exports are open. Everything is built from the approved report." : "I opened the exports. You can preview everything now; downloads unlock once a lawyer approves the report." }); }
+  if (/\bchange ?list\b|\blist of (the )?changes\b/i.test(t)) {
+    if (!(lastCmp && lastCmp.res)) return graceSay({ text: "There's no revised version to list yet. Choose \"Check a revised version\" in the simple view, and I'll compare it with the current one and write the change list." });
+    openSheet("changes"); const m = Object.values(lastCmp.calls).filter((v) => v === "material").length;
+    return graceSay({ text: `The change list for the ${shortName(lastCmp.res.docTitle)} is open: ${lastCmp.res.changes.length} changes, ${m} marked material by you. ${unlocked() ? "It's approved, so you can download it as a Word file." : "You can read it now; the Word file unlocks once a lawyer approves the report."}` });
+  }
   const a = ask(t, { result, docs, approval, mode: MODE, decisions, live: LIVE });
   if (a.kind === "letter" || a.kind === "client") { a.draftKind = a.kind; a.text = a.text.replace("Copying unlocks once the report is approved.", unlocked() ? "It's approved, so you can download it as a Word file." : "You can read it now; the Word file unlocks once a lawyer approves the report."); }
   if (a.kind === "wrapup") a.exports = unlocked();
@@ -629,6 +637,7 @@ const EX = {
   client: { file: "Note to developer - Maple Ridge Towers.docx", text: () => clientNote(result, approval, decisions), make: (t) => docx(t, "Note to the developer"), mime: WORD },
   memo: { file: "Review memo - Maple Ridge Towers.docx", text: () => unlocked() ? memo(result, approval, decisions) : "DRAFT FOR REVIEW: NOT YET APPROVED\n\n" + memo(result, draftApproval(), decisions), make: (t) => docx(t, "Review memo"), mime: WORD },
   register: { file: "Issues register - Maple Ridge Towers.xlsx", text: () => csv([["Item", "What disagrees", "Severity", "Lawyer's call", "Document", "Line", "Exact wording"], ...registerRows().map((r) => r.slice(0, 7))]), make: () => xlsx(registerSheets()), mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+  changes: { get file() { return `Change list - ${lastCmp ? docName(lastCmp.res.docId) : "revised version"} - Maple Ridge Towers.docx`; }, text: () => lastCmp && lastCmp.res ? changeList(lastCmp.res, { approval: unlocked() ? approval : null, used: !!lastCmp.used, fileName: lastCmp.name, calls: lastCmp.calls }) : "Compare a revised version first: choose \"Check a revised version\" in the simple view.", make: (t) => docx(t, "Change list"), mime: WORD },
   pack: { text: () => "The full review pack opens your browser's print window: the items with their quotes, the fix list, the note to the developer and the activity record. Choose Save as PDF as the printer." },
 };
 function registerRows() { return byPriority(result.findings).flatMap((f) => f.sources.map((s) => [f.number, f.label, cap(f.severity), CALL(f.key), docName(s.docId), s.line, s.quote, s.display || "", f.why])); }
@@ -640,6 +649,7 @@ function registerSheets() {
     { name: "Firm checklist", columns: [{ header: "Result", width: 10 }, { header: "Rule", width: 56 }, { header: "What the documents say", width: 60 }, { header: "Exact wording", width: 90 }], rows: (result.checklist || []).map((c) => [c.status === "met" ? "Met" : c.status === "missing" ? "Missing" : "Not met", c.label, c.detail, c.sources.filter((x) => !x.ok || c.status === "met").map((x) => `${docName(x.docId)}, line ${x.line}: ${x.quote}`).join("; ")]) },
     { name: "Earlier projects", columns: [{ header: "Item", width: 30 }, { header: "What your earlier projects show", width: 70 }, { header: "Project", width: 26 }, { header: "Document", width: 30 }, { header: "Line", width: 6 }, { header: "Exact wording", width: 90 }], rows: (result.precedent || []).flatMap((p) => p.earlier.map((e) => [p.label, precedentLine(p), `${e.project} (${e.year})`, cap(shortName(e.docTitle)), e.line, e.quote])) },
     { name: "Defined terms", columns: [{ header: "What", width: 30 }, { header: "Term", width: 30 }, { header: "Document", width: 30 }, { header: "Line", width: 6 }, { header: "Exact wording", width: 90 }], rows: ((result.terms || {}).items || []).map((x) => [x.kind === "undefined" ? "Used but not defined" : x.kind === "unused" ? "Defined but not used" : "Schedule not attached", x.term, docName(x.docId), x.line, x.quote]) },
+    ...(lastCmp && lastCmp.res ? [{ name: "Revised version", columns: [{ header: "#", width: 5 }, { header: "Change", width: 18 }, { header: "What changed", width: 44 }, { header: "Before (line)", width: 8 }, { header: "Before", width: 70 }, { header: "Revised (line)", width: 8 }, { header: "Revised", width: 70 }, { header: "Lawyer's call", width: 16 }], rows: lastCmp.res.changes.map((x, i) => [i + 1, CHANGE_KIND[x.kind], changeName(x), x.before ? x.before.line : "", x.before ? x.before.text : "", x.after ? x.after.line : "", x.after ? x.after.text : "", lastCmp.calls[i] === "material" ? "Material" : lastCmp.calls[i] === "not" ? "Not material" : "Not decided"]) }] : []),
     { name: "Activity record", columns: [{ header: "#", width: 5 }, { header: "Time (UTC)", width: 22 }, { header: "What happened", width: 30 }, { header: "Detail", width: 60 }, { header: "Fingerprint", width: 70 }], rows: log.map((e) => [e.seq, e.ts, LABEL[e.type] || e.type, e.data ? Object.entries(e.data).filter(([k]) => k !== "reportHash").map(([k, v]) => `${k}: ${v}`).join("; ") : "", e.hash]) },
     { name: "Sign-off", columns: [{ header: "Field", width: 24 }, { header: "Value", width: 80 }], rows: [["Approved by", approval ? approval.reviewer : ""], ["Approved at (UTC)", approval ? approval.ts : ""], ["Report fingerprint", reportHash(result)], ["Items", result.findings.length], ["Raise", p.raise], ["Note on file", p.note], ["Documents", "Fictional demonstration data: Maple Ridge Towers"]] },
   ];
@@ -649,6 +659,7 @@ function renderSheet() {
   if (ok) { st.className = "state okk"; st.textContent = `Approved by ${approval.reviewer}. Every export below is built from this exact report and your calls.`; }
   else if (approval) { st.className = "state lock"; st.textContent = `Something changed after ${approval.reviewer} approved, so downloads are locked until a lawyer approves again. You can still read everything.`; }
   else { const p = progress(result, decisions); st.className = "state lock"; st.textContent = p.left && p.decided ? `Downloads unlock when a lawyer approves the report. You've decided ${p.decided} of ${p.total} items. You can read everything now.` : "Downloads unlock when a lawyer approves the report. You can read everything now."; }
+  $("ex-changes-li").hidden = !(lastCmp && lastCmp.res);
   $("ex-approve").hidden = ok;
   $("ex-download").disabled = !ok;
   $("export-btn").textContent = ok ? "Export ✓" : "Export";
@@ -663,6 +674,7 @@ function pick(kind) {
 }
 function download(kind) {
   if (!unlocked() || !kind) return renderSheet();
+  if (kind === "changes" && !(lastCmp && lastCmp.res)) return renderSheet();
   const e = EX[kind];
   if (kind === "pack") { buildPrint(); log_("export.downloaded", { reason: "Full review pack (print or PDF)" }); try { window.print(); } catch {} return; }
   const blob = new Blob([e.make(e.text())], { type: e.mime });
@@ -777,7 +789,7 @@ function setMode(easy) {
   $("mode-btn").textContent = easy ? "Full view" : "Simple view";
   if (easy) renderEasy();
 }
-let ezLetterSeen = 0, ezFlashMsg = "", ezWelcomed = false, ezTrick = null, readOn = false, ezSrc = null, ezCheck = false, ezFakeLogged = false, ezRulesEdit = null, ezCompare = null, ezPrecOpen = {};
+let ezLetterSeen = 0, ezFlashMsg = "", ezWelcomed = false, ezTrick = null, readOn = false, ezSrc = null, ezCheck = false, ezFakeLogged = false, ezRulesEdit = null, ezCompare = null, ezPrecOpen = {}, lastCmp = null;
 // One card per document quote. "See it in the document" opens the whole document at that line,
 // the way CoCounsel's verbatim cells and OpenContracts' inline highlights let a lawyer check the source.
 function ezCard(s, key, k, base, link = true) {
@@ -910,23 +922,35 @@ function renderCompare() {
     ...r.checklist.map((x) => `<li><b>Firm checklist:</b> ${esc(x.label)} is now ${x.after === "met" ? "met" : x.after === "missing" ? "missing" : "not met"}.</li>`),
   ];
   const TAG = { figure: "Figure changed", wording: "Wording changed", added: "New sentence", removed: "Removed" };
-  const cards = ch.map((x) => `<div class="ez-chg"><span class="tag ${x.kind}">${TAG[x.kind]}</span>
+  const cards = ch.map((x, i) => `<div class="ez-chg"><span class="tag ${x.kind}">${TAG[x.kind]}</span>
     ${x.figures.map((f) => `<div class="fig">${esc(f.label)}: ${esc(f.before)} → ${esc(f.after)}</div>`).join("")}
     ${x.before ? `<div class="side"><small>Before, line ${x.before.line}</small>“${x.words ? cmpWords(x.words.before, "del") : `<del>${esc(x.before.text)}</del>`}”</div>` : ""}
-    ${x.after ? `<div class="side"><small>Revised, line ${x.after.line}</small>“${x.words ? cmpWords(x.words.after, "mark") : `<mark>${esc(x.after.text)}</mark>`}”</div>` : ""}</div>`).join("");
+    ${x.after ? `<div class="side"><small>Revised, line ${x.after.line}</small>“${x.words ? cmpWords(x.words.after, "mark") : `<mark>${esc(x.after.text)}</mark>`}”</div>` : ""}
+    <div class="calls" role="group" aria-label="Your call on change ${i + 1}"><button data-ez="chg" data-i="${i}" data-v="material" class="${c.calls[i] === "material" ? "on" : ""}" aria-pressed="${c.calls[i] === "material"}">Material</button><button data-ez="chg" data-i="${i}" data-v="not" class="${c.calls[i] === "not" ? "on" : ""}" aria-pressed="${c.calls[i] === "not"}">Not material</button></div></div>`).join("");
   return `<h2>What changed in the ${esc(shortName(origTitle(r.docId)))}</h2>
     <p class="muted">Compared with ${c.name ? `your file ${esc(c.name)}` : "the sample revised version"}.</p>
     <p class="lead">${ch.length ? `<b>${ch.length} change${ch.length === 1 ? "" : "s"}:</b> ${parts.join(", ")}.` : "<b>No changes.</b> The two versions say the same thing."}</p>
     ${ch.length ? `<div class="ez-effects"><b>What it does to the package</b><ul style="padding-left:18px;margin:6px 0 0">${fx.join("") || "<li>No disagreement with the other documents changes.</li>"}</ul></div>` : ""}
     ${cards}
-    ${ch.length ? `<div class="ez-say">${MINI()}<p>Whether any of these is a material change is the lawyer's call. I list every change so none is missed, including wording that changes no figure.</p></div>` : ""}
+    ${ch.length ? `<div class="ez-say">${MINI()}<p>Whether any of these is a material change is the lawyer's call, so mark each one. I list every change so none is missed, including wording that changes no figure.</p></div>
+    <p class="lead" id="cmp-tally">${cmpTally(c)}</p>
+    ${unlocked() ? `<button class="ez-big ez-go" data-ez="dl-changes">Download the change list<small>Word document, with every quote and your calls</small></button>` : `<p class="ez-why">The change list downloads as a Word file once a lawyer approves the report.${approval ? " Something changed since it was approved, so it needs approving again." : ""}</p>`}` : ""}
     <div class="ez-act">${ch.length ? `<button class="ez-big ez-go" data-ez="cmp-use">Use the revised version in the review<small>Replaces the ${esc(shortName(origTitle(r.docId)))} and checks everything again</small></button>` : ""}
     <button class="ez-big ez-alt" data-ez="cmp-back">Go back</button></div>`;
+}
+function cmpTally(c) { const n = c.res.changes.length, m = Object.values(c.calls).filter((v) => v === "material").length, k = Object.values(c.calls).filter((v) => v === "not").length; return `Your calls: <b>${m} material</b>, ${k} not material, ${n - m - k} not decided.`; }
+function callChange(i, v) {
+  const c = ezCompare; if (!c || !c.res || !c.res.changes[i]) return;
+  c.calls[i] = c.calls[i] === v ? undefined : v; if (!c.calls[i]) delete c.calls[i];
+  log_("change.called", { reason: `Change ${i + 1}: ${c.calls[i] === "material" ? "material" : c.calls[i] === "not" ? "not material" : "call cleared"}` });
+  document.querySelectorAll(`[data-ez="chg"][data-i="${i}"]`).forEach((b) => { const on = c.calls[i] === b.dataset.v; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
+  const t = $("cmp-tally"); if (t) t.innerHTML = cmpTally(c);
 }
 function runCompare(docId, text, name) {
   const body = /^# /m.test(String(text).split("\n")[0]) ? String(text) : `# ${origTitle(docId)}\n\n${text}`;
   const res = compareVersions(docs, docId, body, rules);
-  ezCompare = { ...ezCompare, docId, text: body, name: name || "", res, msg: "" };
+  ezCompare = { ...ezCompare, docId, text: body, name: name || "", res, msg: "", calls: {}, used: false };
+  lastCmp = ezCompare;
   log_("version.compared", { reason: `${docName(docId)}: ${res.changes.length} changes` });
   renderEasy();
 }
@@ -936,6 +960,7 @@ function useRevision() {
   docs = docs.map((d) => (d.id === c.docId ? { ...d, text: c.text } : d));
   if (c.name) imported[c.docId] = c.name.slice(0, 80);
   log_("version.used", { reason: `Revised ${shortName(origTitle(c.docId))}` });
+  c.used = true;
   run("revised version used");
   const n = result.findings.length;
   ezCompare = null; easyIdx = -1;
@@ -1143,7 +1168,8 @@ function renderEasy() {
         <button class="ez-big ez-go" data-ez="dl-letter">Download the fix list<small>Word document</small></button>
         <button class="ez-big ez-alt" data-ez="dl-pack">Print everything, or save it as a PDF</button>
         <button class="ez-big ez-alt" data-ez="dl-client">Download the note to the developer<small>Word document</small></button>
-        <button class="ez-big ez-alt" data-ez="dl-register">Download the list of problems<small>Excel spreadsheet</small></button>`
+        <button class="ez-big ez-alt" data-ez="dl-register">Download the list of problems<small>Excel spreadsheet</small></button>
+        ${lastCmp && lastCmp.res ? `<button class="ez-big ez-alt" data-ez="dl-changes">Download the change list for the revised version<small>Word document</small></button>` : ""}`
       : `<p><b>${approval ? "Something changed since it was approved. Please approve again." : "Type your name to approve it."}</b> Nothing can be downloaded until a lawyer approves.</p>
         <input type="text" id="ez-name" placeholder="Your name" aria-label="Your name" autocomplete="name">
         <button class="ez-big ez-go" data-ez="approve"${p.left ? " disabled" : ""}>Approve</button>`}
@@ -1241,7 +1267,8 @@ $("easy").addEventListener("click", (e) => {
   if (a === "cmp-sample") return runCompare("01-disclosure-statement", REVISED_SAMPLE, "");
   if (a === "cmp-own") { const sel = $("cmp-doc"); if (sel) ezCompare.docId = sel.value; const inp = $("rev-file"); inp.value = ""; inp.click(); return; }
   if (a === "cmp-use") return useRevision();
-  if (a === "cmp-back") { if (ezCompare && ezCompare.res) { ezCompare.res = null; } else ezCompare = null; return renderEasy(); }
+  if (a === "cmp-back") { if (ezCompare && ezCompare.res) { ezCompare = { from: ezCompare.from, docId: ezCompare.docId, res: null }; } else ezCompare = null; return renderEasy(); }
+  if (a === "chg") return callChange(Number(b.dataset.i), b.dataset.v);
   if (a === "rules-download") return downloadRules();
   if (a === "rules-open") { const inp = $("rules-file"); inp.value = ""; inp.click(); return; }
   if (a === "rules-edit") { ezRulesEdit = { draft: rules.map((r) => ({ ...r })), msg: "" }; return renderEasy(); }

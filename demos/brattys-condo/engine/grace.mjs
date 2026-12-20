@@ -445,3 +445,60 @@ export function requisitionLetter(result, approval, decisions = {}) {
     approval && approval.reviewer ? approval.reviewer : "[Reviewing lawyer]",
   ].join("\n");
 }
+
+// The revised-version comparison as a change list for the file (the Harvey idea, written out).
+// calls: { [changeIndex]: "material" | "not" } — the lawyer's call on each change.
+export const CHANGE_KIND = { figure: "Figure changed", wording: "Wording changed", added: "New sentence", removed: "Sentence removed" };
+export function changeName(x) {
+  if (x.figures.length) return x.figures.map((f) => `${f.label}: ${f.before} → ${f.after}`).join("; ");
+  const t = (x.after || x.before).text.replace(/\s+/g, " ").trim();
+  return `${CHANGE_KIND[x.kind]}: ${t.length > 70 ? t.slice(0, 67).replace(/\s+\S*$/, "") + "…" : t}`;
+}
+export function changeList(res, { approval = null, used = false, fileName = "", calls = {} } = {}) {
+  const ch = res.changes, short = shortName(res.docTitle);
+  const callOf = (i) => (calls[i] === "material" ? "Material" : calls[i] === "not" ? "Not material" : "Not decided");
+  const n = (k) => ch.filter((x) => x.kind === k).length;
+  const parts = [[n("figure"), "change a figure", "changes a figure"], [n("wording"), "change wording only", "changes wording only"], [n("added"), "are new sentences", "is a new sentence"], [n("removed"), "are removed sentences", "is a removed sentence"]].filter((x) => x[0]).map((x) => `${x[0]} ${x[0] === 1 ? x[2] : x[1]}`);
+  const mat = ch.map((x, i) => [x, i]).filter(([, i]) => calls[i] === "material");
+  const notMat = ch.filter((_, i) => calls[i] === "not").length;
+  const L = [];
+  L.push(`# Change list: ${short.charAt(0).toUpperCase() + short.slice(1)}`);
+  L.push("Re: Maple Ridge Towers, Northgate Fictional Homes Inc. (fictional demonstration)");
+  L.push("To: File, and the drafting team");
+  L.push("");
+  L.push(`Compared: the current ${short} with ${fileName ? `the revised file ${fileName}` : "the sample revised version"}.`);
+  L.push(approval ? `Prepared by Grace from the report approved by ${approval.reviewer} on ${String(approval.ts).slice(0, 16).replace("T", " ")} UTC. Report fingerprint ${approval.reportHash}.` : "DRAFT FOR REVIEW: NOT YET APPROVED");
+  L.push(`Revised version used in the review: ${used ? "yes, and the whole package was checked again" : "not yet"}.`);
+  L.push("");
+  L.push("## Summary");
+  L.push(ch.length ? `**${ch.length} change${ch.length === 1 ? "" : "s"}:** ${parts.join(", ")}.` : "**No changes.** The two versions say the same thing.");
+  if (ch.length) L.push(`Lawyer's calls: ${mat.length} material, ${notMat} not material, ${ch.length - mat.length - notMat} not decided.`);
+  const fx = [
+    ...res.created.map((f) => `- **Creates a new disagreement:** ${f.summary}`),
+    ...res.fixed.map((f) => `- **Fixes a disagreement:** ${f.label} now agrees.`),
+    ...res.altered.map((f) => `- **Changes a disagreement:** ${f.summary}`),
+    ...res.checklist.map((x) => `- **Firm checklist:** ${x.label} is now ${x.after === "met" ? "met" : x.after === "missing" ? "missing" : "not met"}.`),
+  ];
+  if (ch.length) {
+    L.push("");
+    L.push("## What it does to the package");
+    L.push(...(fx.length ? fx : ["- No disagreement with the other documents changes."]));
+    L.push(`Places that disagree across the five documents: ${res.before} before, ${res.after} with the revision.`);
+    L.push("");
+    L.push("## Every change");
+    ch.forEach((x, i) => {
+      L.push(`${i + 1}. ${changeName(x)}`);
+      if (x.figures.length) L.push(`  - ${CHANGE_KIND[x.kind]}`);
+      if (x.before) L.push(`  - Before, line ${x.before.line}: “${x.before.text}”`);
+      if (x.after) L.push(`  - Revised, line ${x.after.line}: “${x.after.text}”`);
+      L.push(`  - Lawyer's call: **${callOf(i)}**`);
+    });
+    L.push("");
+    L.push("## Changes marked material");
+    L.push(...(mat.length ? mat.map(([x, i]) => `- ${i + 1}. ${changeName(x)}`) : ["- None marked material yet."]));
+  }
+  L.push("");
+  L.push("Whether a change is material is the lawyer's call. Grace lists every change, including wording that changes no figure, so that none is missed. Every quote above is copied from the two versions, line for line.");
+  L.push("Fictional demonstration data. Prepared by Grace (XIO AI) for review by the responsible lawyer.");
+  return L.join("\n");
+}

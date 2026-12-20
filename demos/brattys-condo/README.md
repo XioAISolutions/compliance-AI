@@ -118,6 +118,13 @@ occupancy date, a new "held in trust" sentence, and two wording edits. A lawyer 
 revised Word or text file, read in the browser only. Grace says that whether a change is material is the
 lawyer's call. "Use the revised version in the review" swaps it in and re-checks; both steps are recorded.
 
+The lawyer marks each change "Material" or "Not material" on screen. Once the report is approved, the
+comparison downloads as a Word change list (`changeList` in `engine/grace.mjs`): the summary, what the
+revision does to the package, every change with its before and after lines quoted word for word, the
+lawyer's call on each, and a short list of the changes marked material. Unapproved, it reads as a draft
+and the download stays locked, like every other export. The same calls go into a "Revised version" sheet
+in the Excel register, and each call is recorded in the activity record.
+
 ## Sharing a link (hosted)
 
 `node hosted.mjs` (the `start` script) serves the page on `0.0.0.0:$PORT` for a host such as Railway.

@@ -236,6 +236,7 @@
   .ez-chg .fig { font-weight:700; margin:2px 0 6px }
   .ez-chg .verdict { margin-top:8px; font-weight:700 } .ez-chg .verdict.ok { color:var(--ok) } .ez-chg .verdict.bad { color:var(--high) }
   .ez-seg { display:flex; gap:8px; margin:6px 0 14px } .ez-seg button { flex:1; border:1px solid var(--line); background:#fff; border-radius:10px; padding:12px; font-size:1em; cursor:pointer; min-height:48px } .ez-seg button.on { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:700 }
+  .ez-lbl { display:block; font-weight:700; margin:10px 0 4px }
   .ez-seal { font:600 .85em/1.5 ui-monospace, Menlo, monospace; background:#eef1f6; border-radius:8px; padding:8px 10px; word-break:break-all }
   .ez-chg .calls { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap } .ez-chg .calls button { border:1px solid var(--line); background:#fff; border-radius:20px; padding:8px 14px; font-size:.88em; cursor:pointer; min-height:40px }
   .ez-chg .calls button.on { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:700 }
@@ -308,7 +309,7 @@
   <div class="sheet-card">
     <div class="sheet-top"><h3>Export</h3><span class="sp"></span><button class="link" id="sheet-close">Close</button></div>
     <div class="state" id="ex-state"></div>
-    <div class="approve" id="ex-approve"><input type="text" id="reviewer" placeholder="Reviewing lawyer's name" aria-label="Reviewing lawyer's name"><button class="btn" id="approve">Approve</button></div>
+    <div class="approve" id="ex-approve"><input type="text" id="preparer" placeholder="Prepared by" aria-label="Prepared by"><input type="text" id="reviewer" placeholder="Approved by (a different lawyer)" aria-label="Approved by, a different lawyer"><button class="btn" id="approve">Approve</button></div>
     <ul class="exlist" id="exlist">
       <li><button data-ex="letter"><span class="fmt w">WORD</span><span><b>Fix list for the drafting team</b><small>Each item you marked to fix, with the exact wording from both documents and what to correct</small></span></button></li>
       <li><button data-ex="client"><span class="fmt w">WORD</span><span><b>Note to the developer</b><small>The same items in plain language, for your client to confirm</small></span></button></li>
@@ -367,7 +368,7 @@ function highlight(quote, key) {
 }
 const quoteBtn = (docId, line, quote, key) => `<button class="q" data-doc="${esc(docId)}" data-line="${line}"><small>${esc(docName(docId))}, line ${line}</small><span>${highlight(quote, key)}</span></button>`;
 
-const LABEL = { "check.run": "Check run", "report.approved": "Report approved", "fact.rejected": "Made-up quote rejected", "document.edited": "Document edited", "document.imported": "Own file read in this browser", "item.decided": "Lawyer's call", "export.downloaded": "Exported", "export.copied": "Copied", "grace.live": "Grace answered with checked quotes", "model.read": "Local AI read the documents", "checklist.changed": "Firm checklist changed", "checklist.saved": "Firm checklist downloaded", "checklist.loaded": "Firm checklist opened from a file", "version.compared": "Revised version compared", "version.used": "Revised version used in the review", "change.called": "Lawyer's call on a change", "blind.test": "Blind test on a clean copy" };
+const LABEL = { "check.run": "Check run", "report.approved": "Report approved", "fact.rejected": "Made-up quote rejected", "document.edited": "Document edited", "document.imported": "Own file read in this browser", "item.decided": "Lawyer's call", "export.downloaded": "Exported", "export.copied": "Copied", "grace.live": "Grace answered with checked quotes", "model.read": "Local AI read the documents", "checklist.changed": "Firm checklist changed", "checklist.saved": "Firm checklist downloaded", "checklist.loaded": "Firm checklist opened from a file", "version.compared": "Revised version compared", "version.used": "Revised version used in the review", "change.called": "Lawyer's call on a change", "blind.test": "Blind test on a clean copy", "report.prepared": "Review prepared" };
 function log_(type, data) { appendAudit(log, type, data); renderAudit(); if (MODE === "server") fetch("/api/audit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(log[log.length - 1]) }).catch(() => {}); }
 function renderAudit() {
   const v = verifyAudit(log);
@@ -539,7 +540,7 @@ function renderAnswer(a) {
     h += citesOf(a).map((c) => quoteBtn(c.docId, c.line, c.quote, c.key)).join("");
     if (a.checked) h += `<div class="checked ${a.checked.warn ? "warn" : ""}">${esc(a.checked.text)}</div>`;
     if (a.start) h += `<button class="btn start" data-ask="Walk me through it">Start the review</button>`;
-    if (a.approveForm && !unlocked()) h += `<div class="approve"><input type="text" class="g-name" placeholder="Reviewing lawyer's name" aria-label="Reviewing lawyer's name"><button class="btn g-approve">Approve</button></div>`;
+    if (a.approveForm && !unlocked()) h += `<div class="approve"><input type="text" class="g-prep" placeholder="Prepared by" aria-label="Prepared by" value="${esc(preparer)}"><input type="text" class="g-name" placeholder="Approved by (a different lawyer)" aria-label="Approved by, a different lawyer"><button class="btn g-approve">Approve</button></div>`;
     if (a.exports) h += `<button class="btn start" data-open-export="1">Open exports</button>`;
     if (a.draftKind) h += `<button class="btn ghost start" data-open-export="${a.draftKind}">Open ${a.draftKind === "letter" ? "the fix list" : "the note to the developer"}</button>`;
     if (a.show && !(a.cites && a.cites.length)) h += `<div class="after"><span></span><button class="link" data-item="${a.show}">Review this item</button></div>`;
@@ -574,6 +575,7 @@ async function graceAsk(text) {
     if (/^(fix|fix it|fix this|raise|raise it|flag it|yes,? (fix|raise)|raise this)\b/i.test(t)) return decide(currentStep, "raise");
     if (/^(note|note it|note on file|file it|just note)\b/i.test(t)) return decide(currentStep, "note");
   }
+  if (/^prepared by\s+[A-Za-z][A-Za-z .'-]{1,60}$/i.test(t)) { setPreparer(t.replace(/^prepared by\s+/i, "")); return graceSay({ text: `Noted: prepared by ${preparer}. A different lawyer approves it: type approve as, then their name.` }); }
   if (/^(approve|sign off)\s+(as\s+)?(?<n>[A-Za-z][A-Za-z .'-]{1,60})$/i.test(t) && !/^(approve|sign off) (it|this|now|the report)$/i.test(t)) return approveAs(t.replace(/^(approve|sign off)\s+(as\s+)?/i, ""));
   if (/^(export|download|open exports?)\b/i.test(t)) { openSheet(); return graceSay({ text: unlocked() ? "The exports are open. Everything is built from the approved report." : "I opened the exports. You can preview everything now; downloads unlock once a lawyer approves the report." }); }
   if (/\bblind\b|how (do|can|would) (i|we) know|you planted|planted (them|those|the mistakes)|test (grace|you|her)\b/i.test(t)) {
@@ -624,15 +626,25 @@ function decide(key, call, quiet) {
   if (quiet) toast(`Item ${f.number}: ${call === "raise" ? "on the fix list" : "note on file"}`);
 }
 
-function approveAs(name) {
-  name = String(name || "").trim(); if (!name) return false;
-  approval = { reviewer: name, ts: new Date().toISOString(), reportHash: reportHash(result), decisions: JSON.stringify(decisions) };
-  log_("report.approved", { reviewer: name, reportHash: approval.reportHash });
+// Two-person sign-off: the person who prepared the review can't also approve it.
+let preparer = "", approveError = "";
+const sameName = (a, b) => String(a).trim().replace(/\s+/g, " ").toLowerCase() === String(b).trim().replace(/\s+/g, " ").toLowerCase();
+function setPreparer(name) {
+  name = String(name || "").trim().slice(0, 60); if (!name || name === preparer) return !!name;
+  preparer = name; log_("report.prepared", { reason: `Prepared by ${name}` }); return true;
+}
+function approveAs(name, prep) {
+  name = String(name || "").trim(); approveError = ""; if (!name) return false;
+  if (prep !== undefined && String(prep).trim()) setPreparer(prep);
+  if (!preparer) { approveError = "First enter the name of the person who prepared the review. A different lawyer then approves it."; if (!document.body.classList.contains("easy")) graceSay({ text: approveError + " You can type: prepared by, then their name." }); return false; }
+  if (sameName(name, preparer)) { approveError = `${preparer} prepared this review, so a different lawyer has to approve it.`; if (!document.body.classList.contains("easy")) graceSay({ text: approveError }); return false; }
+  approval = { reviewer: name, preparedBy: preparer, ts: new Date().toISOString(), reportHash: reportHash(result), decisions: JSON.stringify(decisions) };
+  log_("report.approved", { reviewer: name, preparedBy: preparer, reportHash: approval.reportHash });
   $("reviewer").value = name;
   document.querySelectorAll("#chat .approve").forEach((x) => x.remove());
   renderProgress(); renderSheet();
   const p = progress(result, decisions);
-  graceSay({ kind: "approved", text: `Approved by ${name}. The fix list, note to the developer, memo, issues register and review pack are built from this exact report${p.decided ? ` and your ${p.decided} calls` : ""}, and they're ready to download. If anything changes, I'll lock them again until it's re-approved.`, exports: true });
+  graceSay({ kind: "approved", text: `Prepared by ${preparer} and approved by ${name}. The fix list, note to the developer, memo, issues register and review pack are built from this exact report${p.decided ? ` and your ${p.decided} calls` : ""}, and they're ready to download. If anything changes, I'll lock them again until it's re-approved.`, exports: true });
   return true;
 }
 
@@ -659,12 +671,12 @@ function registerSheets() {
     { name: "Defined terms", columns: [{ header: "What", width: 30 }, { header: "Term", width: 30 }, { header: "Document", width: 30 }, { header: "Line", width: 6 }, { header: "Exact wording", width: 90 }], rows: ((result.terms || {}).items || []).map((x) => [x.kind === "undefined" ? "Used but not defined" : x.kind === "unused" ? "Defined but not used" : "Schedule not attached", x.term, docName(x.docId), x.line, x.quote]) },
     ...(lastCmp && lastCmp.res ? [{ name: "Revised version", columns: [{ header: "#", width: 5 }, { header: "Change", width: 18 }, { header: "What changed", width: 44 }, { header: "Before (line)", width: 8 }, { header: "Before", width: 70 }, { header: "Revised (line)", width: 8 }, { header: "Revised", width: 70 }, { header: "Lawyer's call", width: 16 }], rows: lastCmp.res.changes.map((x, i) => [i + 1, CHANGE_KIND[x.kind], changeName(x), x.before ? x.before.line : "", x.before ? x.before.text : "", x.after ? x.after.line : "", x.after ? x.after.text : "", lastCmp.calls[i] === "material" ? "Material" : lastCmp.calls[i] === "not" ? "Not material" : "Not decided"]) }] : []),
     { name: "Activity record", columns: [{ header: "#", width: 5 }, { header: "Time (UTC)", width: 22 }, { header: "What happened", width: 30 }, { header: "Detail", width: 60 }, { header: "Fingerprint", width: 70 }], rows: log.map((e) => [e.seq, e.ts, LABEL[e.type] || e.type, e.data ? Object.entries(e.data).filter(([k]) => k !== "reportHash").map(([k, v]) => `${k}: ${v}`).join("; ") : "", e.hash]) },
-    { name: "Sign-off", columns: [{ header: "Field", width: 24 }, { header: "Value", width: 80 }], rows: [["Approved by", approval ? approval.reviewer : ""], ["Approved at (UTC)", approval ? approval.ts : ""], ["Report fingerprint", reportHash(result)], ["Items", result.findings.length], ["Raise", p.raise], ["Note on file", p.note], ["Documents", "Fictional demonstration data: Maple Ridge Towers"]] },
+    { name: "Sign-off", columns: [{ header: "Field", width: 24 }, { header: "Value", width: 80 }], rows: [["Prepared by", approval ? approval.preparedBy || "" : preparer], ["Approved by", approval ? approval.reviewer : ""], ["Approved at (UTC)", approval ? approval.ts : ""], ["Report fingerprint", reportHash(result)], ["Items", result.findings.length], ["Raise", p.raise], ["Note on file", p.note], ["Documents", "Fictional demonstration data: Maple Ridge Towers"]] },
   ];
 }
 function renderSheet() {
   const ok = unlocked(); const st = $("ex-state");
-  if (ok) { st.className = "state okk"; st.textContent = `Approved by ${approval.reviewer}. Every export below is built from this exact report and your calls.`; }
+  if (ok) { st.className = "state okk"; st.textContent = `Prepared by ${approval.preparedBy}, approved by ${approval.reviewer}. Every export below is built from this exact report and your calls.`; }
   else if (approval) { st.className = "state lock"; st.textContent = `Something changed after ${approval.reviewer} approved, so downloads are locked until a lawyer approves again. You can still read everything.`; }
   else { const p = progress(result, decisions); st.className = "state lock"; st.textContent = p.left && p.decided ? `Downloads unlock when a lawyer approves the report. You've decided ${p.decided} of ${p.total} items. You can read everything now.` : "Downloads unlock when a lawyer approves the report. You can read everything now."; }
   $("ex-changes-li").hidden = !(lastCmp && lastCmp.res);
@@ -693,7 +705,7 @@ function download(kind) {
 }
 function buildPrint() {
   const p = progress(result, decisions);
-  $("print").innerHTML = `<h1>Maple Ridge Towers: disclosure package review</h1><p>Approved by ${esc(approval.reviewer)} on ${esc(approval.ts.slice(0, 16).replace("T", " "))} UTC. ${result.findings.length} items: ${p.raise} to fix before the package goes out, ${p.note} noted on file. Report fingerprint ${esc(approval.reportHash)}. Fictional demonstration data.</p>
+  $("print").innerHTML = `<h1>Maple Ridge Towers: disclosure package review</h1><p>Prepared by ${esc(approval.preparedBy || "")}. Approved by ${esc(approval.reviewer)} on ${esc(approval.ts.slice(0, 16).replace("T", " "))} UTC. ${result.findings.length} items: ${p.raise} to fix before the package goes out, ${p.note} noted on file. Report fingerprint ${esc(approval.reportHash)}. Fictional demonstration data.</p>
   <h2>Items</h2>${byPriority(result.findings).map((f) => `<div class="item"><b>${f.number}. ${esc(f.label)}</b> (${esc(f.severity)}). Lawyer's call: ${esc(CALL(f.key))}.${f.sources.map((s) => `<blockquote>${esc(docName(s.docId))}, line ${s.line}: “${esc(s.quote)}”</blockquote>`).join("")}<div>Why it matters: ${esc(f.why)}</div></div>`).join("")}
   <h2>Firm checklist</h2>${(result.checklist || []).map((c) => `<div class="item"><b>${c.status === "met" ? "Met" : c.status === "missing" ? "Missing" : "Not met"}: ${esc(c.label)}</b>. ${esc(c.detail)}${c.sources.filter((x) => !x.ok).map((x) => `<blockquote>${esc(docName(x.docId))}, line ${x.line}: “${esc(x.quote)}”</blockquote>`).join("")}</div>`).join("")}
   <h2>Defined terms and schedules</h2>${((result.terms || {}).items || []).map((x) => `<div class="item"><b>${esc(cap(termText(x)))}</b><blockquote>${esc(docName(x.docId))}, line ${x.line}: “${esc(x.quote)}”</blockquote></div>`).join("") || "<p>Nothing to fix.</p>"}
@@ -755,7 +767,7 @@ $("export-btn").onclick = () => openSheet();
 $("sheet-close").onclick = () => { $("sheet").hidden = true; };
 $("sheet").addEventListener("click", (e) => { if (e.target === $("sheet")) $("sheet").hidden = true; });
 $("exlist").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) pick(b.dataset.ex); });
-$("approve").onclick = () => { if (!approveAs($("reviewer").value)) $("reviewer").focus(); else if (exKind) pick(exKind); };
+$("approve").onclick = () => { if (!approveAs($("reviewer").value, $("preparer").value)) { $("ex-msg").textContent = approveError; (preparer ? $("reviewer") : $("preparer")).focus(); } else if (exKind) pick(exKind); };
 $("ex-download").onclick = () => download(exKind);
 $("ex-copy").onclick = async () => { const t = $("ex-text").value; let ok = false; try { await navigator.clipboard.writeText(t); ok = true; } catch { $("ex-text").select(); try { ok = document.execCommand("copy"); } catch {} } $("ex-msg").textContent = ok ? "Copied." : "Select the text and copy it."; if (ok) toast("Copied"); if (ok && unlocked()) log_("export.copied", { reason: exKind }); };
 
@@ -779,11 +791,11 @@ document.addEventListener("click", (e) => {
   }
   if (ds.change) { delete decisions[ds.change]; const f = result.findings.find((x) => x.key === ds.change); log_("item.decided", { reason: `${f ? f.label : ds.change}: call withdrawn` }); el.parentElement.innerHTML = "<span>Reconsidering.</span>"; renderProgress(); renderIssues(); renderSheet(); return graceSay(stepFor(result, decisions, ds.change)); }
   if (ds.openExport) return openSheet(EX[ds.openExport] ? ds.openExport : null);
-  if (el.classList.contains("g-approve")) { const inp = el.parentElement.querySelector(".g-name"); if (!approveAs(inp.value)) inp.focus(); }
+  if (el.classList.contains("g-approve")) { const inp = el.parentElement.querySelector(".g-name"), pp = el.parentElement.querySelector(".g-prep"); if (!approveAs(inp.value, pp ? pp.value : undefined)) (preparer ? inp : pp || inp).focus(); }
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") $("sheet").hidden = true;
-  if (e.key === "Enter" && e.target.classList && e.target.classList.contains("g-name")) approveAs(e.target.value);
+  if (e.key === "Enter" && e.target.classList && e.target.classList.contains("g-name")) { const pp = e.target.parentElement.querySelector(".g-prep"); approveAs(e.target.value, pp ? pp.value : undefined); }
   if (e.key === "Enter" && e.target.id === "reviewer") $("approve").click();
 });
 
@@ -1232,14 +1244,18 @@ function renderEasy() {
       ${p.left ? `<p class="ez-why">${p.left} still need your decision. <button class="ez-small" data-ez="first-open">Show me</button></p>` : ""}
       <p>Here is the start of the fix list I wrote for your drafting team:</p>
       <div class="ez-letter ez-in">${esc(requisitionLetter(result, approval, decisions).split("\n").slice(0, 40).join("\n"))}\n…</div>
-      ${ok ? `<div class="ez-done ez-in">Approved by <b>${esc(approval.reviewer)}</b>. Your documents are ready.</div>
+      ${ok ? `<div class="ez-done ez-in">Prepared by <b>${esc(approval.preparedBy)}</b>, approved by <b>${esc(approval.reviewer)}</b>. Your documents are ready.</div>
         <button class="ez-big ez-go" data-ez="dl-letter">Download the fix list<small>Word document</small></button>
         <button class="ez-big ez-alt" data-ez="dl-pack">Print everything, or save it as a PDF</button>
         <button class="ez-big ez-alt" data-ez="dl-client">Download the note to the developer<small>Word document</small></button>
         <button class="ez-big ez-alt" data-ez="dl-register">Download the list of problems<small>Excel spreadsheet</small></button>
         ${lastCmp && lastCmp.res ? `<button class="ez-big ez-alt" data-ez="dl-changes">Download the change list for the revised version<small>Word document</small></button>` : ""}`
-      : `<p><b>${approval ? "Something changed since it was approved. Please approve again." : "Type your name to approve it."}</b> Nothing can be downloaded until a lawyer approves.</p>
-        <input type="text" id="ez-name" placeholder="Your name" aria-label="Your name" autocomplete="name">
+      : `<p><b>${approval ? "Something changed since it was approved. Please approve again." : "Two people sign off: the person who prepared the review, and a different lawyer who approves it."}</b> Nothing can be downloaded until then.</p>
+        ${approveError ? `<p class="ez-why" role="alert">${esc(approveError)}</p>` : ""}
+        <label class="ez-lbl" for="ez-prep">Prepared by</label>
+        <input type="text" id="ez-prep" placeholder="Name of the person who prepared it" value="${esc(preparer)}" autocomplete="off">
+        <label class="ez-lbl" for="ez-name">Approved by</label>
+        <input type="text" id="ez-name" placeholder="A different lawyer" autocomplete="name">
         <button class="ez-big ez-go" data-ez="approve"${p.left ? " disabled" : ""}>Approve</button>`}
       <p style="margin-top:18px"><button class="ez-small" data-ez="back">Go back</button><button class="ez-small" data-ez="restart">Start again</button><button class="ez-small" data-ez="trick">Try to trick Grace</button><button class="ez-small" data-ez="check">How can I check Grace's work?</button>${readBtn()}${SHAREABLE ? `<button class="ez-small" data-ez="share">Send this to a colleague</button>` : ""}</p>
       <p class="muted" id="ez-share-box"></p>`;
@@ -1360,11 +1376,11 @@ $("easy").addEventListener("click", (e) => {
   if (a === "raise" || a === "note") return easyDecide(a);
   if (a === "share") return shareLink();
   if (a === "first-open") { const items = easyItems(); easyIdx = items.findIndex((f) => !decisions[f.key]); return renderEasy(); }
-  if (a === "approve") { const inp = $("ez-name"); if (!approveAs(inp.value)) { inp.focus(); return; } return renderEasy(); }
+  if (a === "approve") { const inp = $("ez-name"), pp = $("ez-prep"); if (!approveAs(inp.value, pp ? pp.value : undefined)) { const v = inp.value; renderEasy(); const n2 = $("ez-name"); if (n2) { n2.value = v; (preparer && !sameName(v, preparer) ? n2 : $("ez-prep")).focus(); } return; } return renderEasy(); }
   if (a.startsWith("dl-")) { download(a.slice(3)); return; }
   if (a === "ask") { stopReading(); readOn = false; const f = easyItems()[easyIdx]; setMode(false); show("grace"); bubble("u", esc(`Item ${f.number}: ${f.label}`)); graceSay(stepFor(result, decisions, f.key)); setTimeout(() => $("q").focus(), 50); }
 });
-document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "ez-name") { if (approveAs(e.target.value)) renderEasy(); } if (e.key === "Enter" && e.target.id === "ez-trick") trickCheck(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "ez-name") { const pp = $("ez-prep"); if (approveAs(e.target.value, pp ? pp.value : undefined)) renderEasy(); } if (e.key === "Enter" && e.target.id === "ez-trick") trickCheck(); });
 $("mode-btn").onclick = () => { if (ezTrick) trickRestore(); ezSrc = null; ezCheck = false; ezRulesEdit = null; ezCompare = null; ezBlind = null; stopReading(); readOn = false; setMode(!document.body.classList.contains("easy")); };
 
 // ---------- start ----------

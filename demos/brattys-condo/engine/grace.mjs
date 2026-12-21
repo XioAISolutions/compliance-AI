@@ -443,6 +443,7 @@ export function requisitionLetter(result, approval, decisions = {}) {
     "Please send the corrected documents back for review before anything is delivered.",
     "",
     approval && approval.reviewer ? approval.reviewer : "[Reviewing lawyer]",
+    ...(approval && approval.preparedBy ? [`Prepared by ${approval.preparedBy}; approved by ${approval.reviewer}.`] : []),
   ].join("\n");
 }
 
@@ -467,7 +468,7 @@ export function changeList(res, { approval = null, used = false, fileName = "", 
   L.push("To: File, and the drafting team");
   L.push("");
   L.push(`Compared: the current ${short} with ${fileName ? `the revised file ${fileName}` : "the sample revised version"}.`);
-  L.push(approval ? `Prepared by Grace from the report approved by ${approval.reviewer} on ${String(approval.ts).slice(0, 16).replace("T", " ")} UTC. Report fingerprint ${approval.reportHash}.` : "DRAFT FOR REVIEW: NOT YET APPROVED");
+  L.push(approval ? `Prepared by Grace from the report ${approval.preparedBy ? `prepared by ${approval.preparedBy} and ` : ""}approved by ${approval.reviewer} on ${String(approval.ts).slice(0, 16).replace("T", " ")} UTC. Report fingerprint ${approval.reportHash}.` : "DRAFT FOR REVIEW: NOT YET APPROVED");
   L.push(`Revised version used in the review: ${used ? "yes, and the whole package was checked again" : "not yet"}.`);
   L.push("");
   L.push("## Summary");

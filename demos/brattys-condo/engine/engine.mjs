@@ -720,7 +720,7 @@ export function memo(result, approval, decisions = {}) {
   const lines = [
     `# Disclosure package review: ${result.findings.length} inconsistencies`,
     "",
-    `Approved by ${approval.reviewer} on ${approval.ts}. Report fingerprint ${approval.reportHash.slice(0, 16)}.`,
+    `${approval.preparedBy ? `Prepared by ${approval.preparedBy}. ` : ""}Approved by ${approval.reviewer} on ${approval.ts}. Report fingerprint ${approval.reportHash.slice(0, 16)}.`,
     "",
   ];
   for (const f of result.findings) {

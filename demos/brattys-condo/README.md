@@ -179,3 +179,30 @@ Ideas taken from how the larger legal AI tools win over wary partners: every cla
 - **See it in the document:** every quote card says it was found word for word, with the line number, and opens the whole document at that sentence, highlighted (the same idea as CoCounsel's verbatim cells and OpenContracts' inline highlights).
 - **How can I check Grace's work?** One screen that runs a made-up quote through the same word-for-word gate every fact passes and shows it thrown out (LQ.AI's citation engine, the LexisNexis buyer's question "what happens when it can't find support?"), lists everything compared including the checks that came out fine, says plainly what Grace does not check, and shows the record is intact.
 - **Excel:** a new "Everything compared" sheet, the table-review layout firms use in Harvey, Legora and CoCounsel.
+
+### Blind test on a clean copy
+
+The obvious objection to any demo is that its mistakes were planted by its makers. "Test Grace blind"
+answers it: Grace first checks `docs/maple-ridge-clean` (every mistake corrected, nothing should be
+found), then `plantMistakes` (`engine/engine.mjs`) changes 1, 3 or 5 figures at random (a different
+figure, document and amount each time, 13 kinds of figure), the list is sealed with a SHA-256
+fingerprint before the check runs, and the reveal shows each hidden change next to what was found,
+plus any false alarm. `eval.mjs` runs 900 random tests (all caught, none extra). The screen says
+plainly what this proves (the checking) and what it doesn't (reading a firm's real documents, which
+the link's fixed reader can't; that is tested on the firm's own closed project in the private version).
+
+### Two-person sign-off
+
+Downloads unlock only when two different people are named: the person who prepared the review and the
+lawyer who approves it. The preparer can't approve their own review. Both names go into the activity
+record, the memo, the fix list, the change list, the print pack and the Excel sign-off sheet.
+
+### How Grace works, and where documents go
+
+One screen shows Grace directing the five checks (agreement across documents, firm checklist, defined
+terms, earlier projects, revised versions), each writing to one sealed record for the matter, and the
+measured result of this session (documents and words read, figures found word for word, items for a
+lawyer, check time, calls made, last blind-test score). Each check opens from its tile. The same screen
+says where documents go: on the link, nothing leaves the browser (the page's security policy blocks all
+network requests unless the live model or voice is switched on); in the proposed private version,
+everything runs on a computer in the firm's office.

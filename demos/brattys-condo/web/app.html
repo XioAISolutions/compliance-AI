@@ -236,6 +236,14 @@
   .ez-chg .fig { font-weight:700; margin:2px 0 6px }
   .ez-chg .verdict { margin-top:8px; font-weight:700 } .ez-chg .verdict.ok { color:var(--ok) } .ez-chg .verdict.bad { color:var(--high) }
   .ez-seg { display:flex; gap:8px; margin:6px 0 14px } .ez-seg button { flex:1; border:1px solid var(--line); background:#fff; border-radius:10px; padding:12px; font-size:1em; cursor:pointer; min-height:48px } .ez-seg button.on { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:700 }
+  .ez-flow { display:flex; flex-direction:column; align-items:stretch; gap:0; margin:10px 0 18px }
+  .ez-flow .node { background:#14213d; color:#fff; border-radius:12px; padding:12px 14px; text-align:center; font-weight:700 } .ez-flow .node small { display:block; font-weight:400; opacity:.85; font-size:.82em; margin-top:2px }
+  .ez-flow .arrow { text-align:center; color:#8a93a3; font-size:1.2em; line-height:1.6 } .ez-flow .arrow::before { content:"↓" }
+  .ez-flow .checks { display:grid; grid-template-columns:1fr; gap:8px }
+  .ez-flow .checks button { display:flex; justify-content:space-between; align-items:center; gap:10px; text-align:left; background:#fff; border:1px solid var(--line); border-radius:12px; padding:11px 14px; font-size:.95em; cursor:pointer; min-height:52px }
+  .ez-flow .checks button b { display:block } .ez-flow .checks button small { color:#5b6474 } .ez-flow .checks .ct { font-weight:700; color:var(--accent); white-space:nowrap }
+  .ez-stats { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:8px 0 } .ez-stats div { background:#fff; border:1px solid var(--line); border-radius:10px; padding:10px 12px } .ez-stats b { display:block; font-size:1.25em } .ez-stats small { color:#5b6474 }
+  .ez-sec { background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin:10px 0 } .ez-sec h3 { margin:0 0 6px; font-size:1em } .ez-sec ul { margin:0; padding-left:18px } .ez-sec li { margin:4px 0 }
   .ez-lbl { display:block; font-weight:700; margin:10px 0 4px }
   .ez-seal { font:600 .85em/1.5 ui-monospace, Menlo, monospace; background:#eef1f6; border-radius:8px; padding:8px 10px; word-break:break-all }
   .ez-chg .calls { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap } .ez-chg .calls button { border:1px solid var(--line); background:#fff; border-radius:20px; padding:8px 14px; font-size:.88em; cursor:pointer; min-height:40px }
@@ -582,6 +590,10 @@ async function graceAsk(text) {
     setMode(true); ezSrc = null; ezCheck = false; ezRulesEdit = null; ezCompare = null; ezBlind = { n: 3, stage: "intro" }; renderEasy();
     return graceSay({ text: "Fair question. I opened the blind test: I check a clean copy first, then the page hides mistakes at random and seals their list before I look. You see what was hidden next to what I found." });
   }
+  if (/^how (does|do) (grace|it|this|you) work\b|where (do|does|would) (my|our|the|your) (documents?|files?|data) go|\b(on.?prem(ise)?s?|security|privacy|confidential(ity)?)\b/i.test(t)) {
+    setMode(true); ezSrc = null; ezCheck = false; ezRulesEdit = null; ezCompare = null; ezBlind = null; ezHow = true; renderEasy();
+    return graceSay({ text: `I opened How Grace works. On this link everything runs in your browser and ${LIVE ? "only your typed questions go to an AI service" : "nothing is uploaded"}. A private version would run on a computer in your office, so documents never leave your network.` });
+  }
   if (/\bchange ?list\b|\blist of (the )?changes\b/i.test(t)) {
     if (!(lastCmp && lastCmp.res)) return graceSay({ text: "There's no revised version to list yet. Choose \"Check a revised version\" in the simple view, and I'll compare it with the current one and write the change list." });
     openSheet("changes"); const m = Object.values(lastCmp.calls).filter((v) => v === "material").length;
@@ -809,7 +821,7 @@ function setMode(easy) {
   $("mode-btn").textContent = easy ? "Full view" : "Simple view";
   if (easy) renderEasy();
 }
-let ezLetterSeen = 0, ezFlashMsg = "", ezWelcomed = false, ezTrick = null, readOn = false, ezSrc = null, ezCheck = false, ezFakeLogged = false, ezRulesEdit = null, ezCompare = null, ezPrecOpen = {}, lastCmp = null, ezBlind = null;
+let ezLetterSeen = 0, ezFlashMsg = "", ezWelcomed = false, ezTrick = null, readOn = false, ezSrc = null, ezCheck = false, ezFakeLogged = false, ezRulesEdit = null, ezCompare = null, ezPrecOpen = {}, lastCmp = null, ezBlind = null, ezHow = false, lastBlind = null;
 // One card per document quote. "See it in the document" opens the whole document at that line,
 // the way CoCounsel's verbatim cells and OpenContracts' inline highlights let a lawyer check the source.
 function ezCard(s, key, k, base, link = true) {
@@ -958,6 +970,54 @@ function renderCompare() {
     ${unlocked() ? `<button class="ez-big ez-go" data-ez="dl-changes">Download the change list<small>Word document, with every quote and your calls</small></button>` : `<p class="ez-why">The change list downloads as a Word file once a lawyer approves the report.${approval ? " Something changed since it was approved, so it needs approving again." : ""}</p>`}` : ""}
     <div class="ez-act">${ch.length ? `<button class="ez-big ez-go" data-ez="cmp-use">Use the revised version in the review<small>Replaces the ${esc(shortName(origTitle(r.docId)))} and checks everything again</small></button>` : ""}
     <button class="ez-big ez-alt" data-ez="cmp-back">Go back</button></div>`;
+}
+// How Grace works: one assistant directing five checks, each writing to one record for the matter,
+// with the measured result of this review; then where the documents go, on this link and in the private version.
+function packageWords() { return ORIGINAL_DOCS.reduce((a, d) => a + (d.text.match(/\S+/g) || []).length, 0); }
+function renderHow() {
+  const n = result.findings.length, cl = result.checklist || [], clBad = cl.filter((c) => c.status !== "met").length;
+  const terms = ((result.terms || {}).items || []).length, prec = (result.precedent || []).length, p = progress(result, decisions), v = verifyAudit(log);
+  const total = n + clBad + terms;
+  const tile = (go, title, sub, ct) => `<button data-ez="${go}"><span><b>${title}</b><small>${sub}</small></span><span class="ct">${ct}</span></button>`;
+  const net = LIVE || VOICE;
+  return `<div class="ez-face">${FACE}<h2 style="margin:0">How I work</h2></div>
+    <p class="lead">I'm one assistant directing five checks. Each one writes what it finds to a single record for this matter, and the results are measured below. A lawyer makes every call.</p>
+    <div class="ez-flow">
+      <div class="node">Grace<small>Reads the package, runs each check, and drafts the fix list</small></div>
+      <div class="arrow" aria-hidden="true"></div>
+      <div class="checks">
+        ${tile("how-review", "Do the documents agree?", "Every figure compared across all five documents", `${n} to look at`)}
+        ${tile("rules", "Your firm's checklist", "Your own drafting rules, checked on every package", `${clBad} of ${cl.length} not met`)}
+        ${tile("how-terms", "Defined terms and schedules", "Terms used but not defined, schedules not attached", `${terms} to look at`)}
+        ${tile("how-prec", "Your earlier projects", "What your past projects said on the same terms", `${prec} compared`)}
+        ${tile("cmp", "Revised versions", "Every change between two versions, for the lawyer's call", lastCmp && lastCmp.res ? `${lastCmp.res.changes.length} changes` : "Try it")}
+      </div>
+      <div class="arrow" aria-hidden="true"></div>
+      <div class="node">One record for this matter<small>${v.entries} ${v.entries === 1 ? "entry" : "entries"}, each sealed to the one before. ${v.ok ? "✓ Intact." : "✗ Altered."}</small></div>
+      <div class="arrow" aria-hidden="true"></div>
+      <div class="node">Measured results<small>This review, counted as it happened</small></div>
+    </div>
+    <div class="ez-stats">
+      <div><b>${ORIGINAL_DOCS.length} documents</b><small>${packageWords().toLocaleString("en-CA")} words read</small></div>
+      <div><b>${result.factsAccepted} of ${result.factsRead}</b><small>figures found word for word in their documents</small></div>
+      <div><b>${total} for a lawyer</b><small>${n} disagreements, ${clBad} checklist rules, ${terms} drafting slips</small></div>
+      <div><b>${result.ms < 1000 ? `${Math.max(0.01, result.ms / 1000).toFixed(2)} seconds` : `${(result.ms / 1000).toFixed(1)} seconds`}</b><small>to run every check</small></div>
+      <div><b>${p.decided} of ${p.total} decided</b><small>${p.raise} on the fix list so far</small></div>
+      <div><b>${lastBlind ? `Caught ${lastBlind.caught} of ${lastBlind.total}` : "Not run yet"}</b><small>blind test on a clean copy${lastBlind ? `, ${lastBlind.extra} false ${lastBlind.extra === 1 ? "alarm" : "alarms"}` : ""}</small></div>
+    </div>
+    <p class="muted">These are counts from this session, not estimates of time saved.</p>
+    <h2>Where your documents go</h2>
+    <div class="ez-sec"><h3>On this link</h3><ul>
+      <li>Everything runs in your web browser. ${net ? `${LIVE ? "Questions you type to me are sent to an AI service so I can answer them. " : ""}${VOICE ? "Read-aloud sends the words on screen to a voice service. " : ""}Nothing else leaves the page.` : "The page's own security settings stop it from sending anything anywhere."}</li>
+      <li>A file you open is read in this browser and never uploaded.</li>
+      <li>No sign-in and no tracking. When you close the tab, everything here is gone unless you downloaded it.</li>
+      <li>The five documents are made up for this demonstration.</li></ul></div>
+    <div class="ez-sec"><h3>In a private version for your firm (proposed)</h3><ul>
+      <li>It would run on a computer in your office, with the AI model on that computer, so documents never leave your network.</li>
+      <li>The same checks, word-for-word quotes, two-person sign-off and sealed record as here.</li>
+      <li>Before anyone relies on it, the blind test is run on one of your own closed projects.</li>
+      <li>Your firm decides who can use it.</li></ul></div>
+    <div class="ez-act"><button class="ez-big ez-go" data-ez="blind">Test me blind</button><button class="ez-big ez-alt" data-ez="how-back">Go back</button></div>`;
 }
 // Blind test: answers "you planted those mistakes yourself". A clean copy first (nothing should be found),
 // then new mistakes hidden at random, sealed with a fingerprint before Grace looks, then revealed.
@@ -1149,6 +1209,7 @@ function screenWords() {
   if (ezSrc) { const d = docs.find((x) => x.id === ezSrc.docId); const t = d ? (d.text.split("\n")[ezSrc.line - 1] || "") : ""; return `The ${shortName(origTitle(ezSrc.docId))}, line ${ezSrc.line}. ${t.replace(/[#*|]/g, " ")}`; }
   if (ezCompare) { const r = ezCompare.res; if (!r) return `Check a revised version. I compare a revised document with the current one, line by line, then check all five documents again.`; return `${r.changes.length} changes in the ${shortName(origTitle(r.docId))}. ${r.changes.map((x) => x.figures.length ? x.figures.map((f) => `${f.label}: from ${f.before} to ${f.after}.`).join(" ") : x.kind === "added" ? `New sentence: ${x.after.text}` : x.kind === "removed" ? `Removed: ${x.before.text}` : `Wording changed: ${x.after.text}`).join(" ")} ${r.created.map((f) => `New disagreement: ${f.summary}`).join(" ")} ${r.fixed.map((f) => `Fixed: ${f.label} now agrees.`).join(" ")}`; }
   if (ezRulesEdit) return `Change your firm's checklist. Change a number or the wording, then press Save, and I'll check all five documents again.`;
+  if (ezHow) return `How I work. I'm one assistant directing five checks: whether the documents agree, your firm's checklist, defined terms and schedules, your earlier projects, and revised versions. Each writes what it finds to one record for this matter. In this review: ${result.findings.length} disagreements, ${(result.checklist || []).filter((c) => c.status !== "met").length} checklist rules not met, and ${((result.terms || {}).items || []).length} drafting slips. On this link everything runs in your browser and nothing is uploaded. A private version would run on a computer in your office.`;
   if (ezBlind) { const b = ezBlind; if (b.stage === "intro") return "Test me blind. First I check a clean copy of the package, which should come back with nothing. Then the page hides mistakes at random, and I check it again without being told where."; if (b.stage === "found") return `The clean copy: ${b.clean.findings.length ? b.clean.findings.length + " found" : "nothing found"}. With ${b.n} hidden, I found ${b.res.findings.length}. ${byPriority(b.res.findings).map((f) => f.summary).join(" ")}`; return `Caught ${b.score.caught} of ${b.score.total}, with ${b.score.extra.length} false alarms. ${b.score.rows.map((r) => `${r.label} was changed from ${r.from} to ${r.to} in the ${shortName(r.docTitle)}. ${r.caught ? "Caught." : "Missed."}`).join(" ")}`; }
   if (ezCheck) return `Here is how you can check my work. Every problem shows the documents' own words, and you can open each document at that sentence. I don't make up quotes: if a sentence isn't in the document word for word, I throw it out. I list everything I compared, not only the problems. I don't check whether the law is still current, or anything outside these five documents. And every step is recorded.`;
   if (easyIdx < 0) return `I read the five documents in the Maple Ridge Towers disclosure package. I found ${n} places where they don't agree with each other. I'll show you each one, and you decide what to do about it.`;
@@ -1192,6 +1253,8 @@ function renderEasy() {
     h = renderSource();
   } else if (ezBlind) {
     h = renderBlind();
+  } else if (ezHow) {
+    h = renderHow();
   } else if (ezCompare) {
     h = renderCompare();
   } else if (ezRulesEdit) {
@@ -1210,7 +1273,7 @@ function renderEasy() {
       <p class="muted${after(2.7)}">About five minutes. Nothing to install, no sign-in. The documents are made up for this demonstration, and nothing you do here is sent anywhere.</p>
       <div class="ez-act${anim ? ` ez-in" style="animation-delay:2.9s` : ""}"><button class="ez-big ez-go" data-ez="next">Show me the first one</button>
       <button class="ez-big ez-alt" data-ez="blind">Or first, test Grace blind<small>She checks a clean copy, then finds mistakes hidden at random</small></button></div>
-      <p style="margin-top:22px"><button class="ez-small" data-ez="check">How can I check Grace's work?</button><button class="ez-small" data-ez="rules">Your firm's checklist</button><button class="ez-small" data-ez="cmp">Check a revised version</button><button class="ez-small" data-ez="big">${document.body.classList.contains("big") ? "Smaller text" : "Larger text"}</button>${readBtn()}${SHAREABLE ? `<button class="ez-small" data-ez="share">Send this to a colleague</button>` : ""}</p>
+      <p style="margin-top:22px"><button class="ez-small" data-ez="how">How Grace works</button><button class="ez-small" data-ez="check">How can I check Grace's work?</button><button class="ez-small" data-ez="big">${document.body.classList.contains("big") ? "Smaller text" : "Larger text"}</button>${readBtn()}${SHAREABLE ? `<button class="ez-small" data-ez="share">Send this to a colleague</button>` : ""}</p>
       <p class="muted" id="ez-share-box"></p>
       <p class="muted" style="margin-top:28px;border-top:1px solid var(--line);padding-top:14px">Made by XIO AI Inc., Toronto. Grace is an AI assistant. A lawyer makes every decision.</p>`;
     ezWelcomed = true;
@@ -1347,21 +1410,26 @@ $("easy").addEventListener("click", (e) => {
   if (a === "rules-save") return saveRules();
   if (a === "rules-cancel") { ezRulesEdit = null; return renderEasy(); }
   if (a === "prec") { const k = b.dataset.key; ezPrecOpen[k] = !ezPrecOpen[k]; return renderEasy(); }
-  if (a === "cmp") { ezSrc = null; ezCheck = false; ezRulesEdit = null; ezCompare = { from: easyIdx, docId: "01-disclosure-statement", res: null }; return renderEasy(); }
+  if (a === "cmp") { ezHow = false; ezSrc = null; ezCheck = false; ezRulesEdit = null; ezCompare = { from: easyIdx, docId: "01-disclosure-statement", res: null }; return renderEasy(); }
   if (a === "cmp-sample") return runCompare("01-disclosure-statement", REVISED_SAMPLE, "");
   if (a === "cmp-own") { const sel = $("cmp-doc"); if (sel) ezCompare.docId = sel.value; const inp = $("rev-file"); inp.value = ""; inp.click(); return; }
   if (a === "cmp-use") return useRevision();
   if (a === "cmp-back") { if (ezCompare && ezCompare.res) { ezCompare = { from: ezCompare.from, docId: ezCompare.docId, res: null }; } else ezCompare = null; return renderEasy(); }
   if (a === "chg") return callChange(Number(b.dataset.i), b.dataset.v);
-  if (a === "blind") { ezSrc = null; ezCheck = false; ezRulesEdit = null; ezCompare = null; ezBlind = { n: 3, stage: "intro" }; return renderEasy(); }
+  if (a === "how") { ezSrc = null; ezCheck = false; ezRulesEdit = null; ezCompare = null; ezBlind = null; ezHow = true; return renderEasy(); }
+  if (a === "how-back") { ezHow = false; return renderEasy(); }
+  if (a === "how-review") { ezHow = false; easyIdx = 0; return renderEasy(); }
+  if (a === "how-terms") { ezHow = false; easyIdx = n + 1; return renderEasy(); }
+  if (a === "how-prec") { ezHow = false; const items = easyItems(); const i = items.findIndex((f) => (result.precedent || []).some((x) => x.key === f.key)); easyIdx = i < 0 ? 0 : i; return renderEasy(); }
+  if (a === "blind") { ezHow = false; ezSrc = null; ezCheck = false; ezRulesEdit = null; ezCompare = null; ezBlind = { n: 3, stage: "intro" }; return renderEasy(); }
   if (a === "blind-n") { ezBlind = { n: Number(b.dataset.n), stage: "intro" }; return renderEasy(); }
   if (a === "blind-run") return runBlind();
-  if (a === "blind-reveal") { ezBlind.stage = "reveal"; const s = ezBlind.score; log_("blind.test", { reason: `Caught ${s.caught} of ${s.total}, ${s.extra.length} false alarms`, seal: ezBlind.seal.slice(0, 16) }); return renderEasy(); }
+  if (a === "blind-reveal") { ezBlind.stage = "reveal"; const s = ezBlind.score; lastBlind = { caught: s.caught, total: s.total, extra: s.extra.length }; log_("blind.test", { reason: `Caught ${s.caught} of ${s.total}, ${s.extra.length} false alarms`, seal: ezBlind.seal.slice(0, 16) }); return renderEasy(); }
   if (a === "blind-back") { ezBlind = null; return renderEasy(); }
   if (a === "rules-download") return downloadRules();
   if (a === "rules-open") { const inp = $("rules-file"); inp.value = ""; inp.click(); return; }
   if (a === "rules-edit") { ezRulesEdit = { draft: rules.map((r) => ({ ...r })), msg: "" }; return renderEasy(); }
-  if (a === "rules") { ezSrc = null; ezCheck = false; easyIdx = n; return renderEasy(); }
+  if (a === "rules") { ezSrc = null; ezCheck = false; ezHow = false; easyIdx = n; return renderEasy(); }
   if (a === "terms-fix" || a === "terms-note") { decisions.terms = a === "terms-fix" ? "raise" : "note"; log_("item.decided", { reason: `Defined terms: ${a === "terms-fix" ? "put on the fix list" : "note on file"}` }); renderIssues(); renderSheet(); easyIdx = n + 2; return renderEasy(); }
   if (a === "rules-fix" || a === "rules-note") { decisions.checklist = a === "rules-fix" ? "raise" : "note"; log_("item.decided", { reason: `Firm checklist: ${a === "rules-fix" ? "put the rules not met on the fix list" : "note on file"}` }); renderIssues(); renderSheet(); ezFlashMsg = ""; easyIdx = n + 1; return renderEasy(); }
   if (a === "src") { ezSrc = { docId: b.dataset.doc, line: +b.dataset.line, from: easyIdx }; return renderEasy(); }
@@ -1381,7 +1449,7 @@ $("easy").addEventListener("click", (e) => {
   if (a === "ask") { stopReading(); readOn = false; const f = easyItems()[easyIdx]; setMode(false); show("grace"); bubble("u", esc(`Item ${f.number}: ${f.label}`)); graceSay(stepFor(result, decisions, f.key)); setTimeout(() => $("q").focus(), 50); }
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "ez-name") { const pp = $("ez-prep"); if (approveAs(e.target.value, pp ? pp.value : undefined)) renderEasy(); } if (e.key === "Enter" && e.target.id === "ez-trick") trickCheck(); });
-$("mode-btn").onclick = () => { if (ezTrick) trickRestore(); ezSrc = null; ezCheck = false; ezRulesEdit = null; ezCompare = null; ezBlind = null; stopReading(); readOn = false; setMode(!document.body.classList.contains("easy")); };
+$("mode-btn").onclick = () => { if (ezTrick) trickRestore(); ezSrc = null; ezCheck = false; ezRulesEdit = null; ezCompare = null; ezBlind = null; ezHow = false; stopReading(); readOn = false; setMode(!document.body.classList.contains("easy")); };
 
 // ---------- start ----------
 $("limit-grace").textContent = LIVE

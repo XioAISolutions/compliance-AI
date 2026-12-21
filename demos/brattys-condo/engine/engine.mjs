@@ -751,3 +751,76 @@ export function memo(result, approval, decisions = {}) {
   }
   return lines.join("\n");
 }
+
+// ---------------------------------------------------------------------------
+// Blind test: hide new mistakes at random in a clean copy, check it without
+// being told where, then compare what was found with what was hidden.
+// ---------------------------------------------------------------------------
+
+export function seededRandom(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const NUMBER_WORDS = Object.fromEntries(Object.entries(WORD_NUMBERS).map(([w, n]) => [n, w]));
+function shiftedValue(kind, v, rnd) {
+  const pick = (a, b) => a + Math.floor(rnd() * (b - a + 1));
+  const sign = rnd() < 0.5 ? -1 : 1;
+  if (kind === "date") {
+    const [y, m, d] = v.split("-").map(Number); const t = new Date(Date.UTC(y, m - 1 + sign * pick(1, 4), d));
+    return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, "0")}-${String(t.getUTCDate()).padStart(2, "0")}`;
+  }
+  if (kind === "money") { const pct = pick(3, 15) / 100; return Math.max(1, Math.round(v * (1 + sign * pct) * (v % 1 ? 100 : 1)) / (v % 1 ? 100 : 1)); }
+  if (kind === "percent") return Math.max(1, v + sign * pick(1, 5));
+  if (kind === "days") return [7, 5, 14, 15, 20][pick(0, 4)];
+  if (kind === "months") return Math.max(1, v + sign * pick(1, 6));
+  const step = Math.max(1, pick(1, Math.max(3, Math.round(v * 0.1))));
+  return v - step >= 2 && sign < 0 ? v - step : v + step;
+}
+function writeValue(kind, raw, v) {
+  if (kind === "date") return displayValue("date", v);
+  if (kind === "money") return "$" + v.toLocaleString("en-CA", { minimumFractionDigits: /\.\d{2}$/.test(raw) ? 2 : 0, maximumFractionDigits: 2, useGrouping: /,/.test(raw) || v >= 10000 });
+  if (kind === "percent") return String(v);
+  if (/^[a-z]+ \(\d+\)$/i.test(raw)) return NUMBER_WORDS[v] ? `${NUMBER_WORDS[v]} (${v})` : String(v);
+  return /,/.test(raw) ? v.toLocaleString("en-CA") : String(v);
+}
+// Every figure the check compares that appears in at least two documents (or has a statutory rule).
+export function blindCandidates(docs) {
+  const out = [];
+  for (const doc of docs) {
+    doc.text.split("\n").forEach((line, i) => {
+      for (const type of FACT_TYPES) {
+        if (type.single) continue;
+        for (const p of type.patterns) {
+          const m = line.match(new RegExp(p, "i")); if (!m) continue;
+          out.push({ docId: doc.id, line: i + 1, text: line, raw: m.groups.v, at: m.index + m[0].indexOf(m.groups.v), key: factId(type, m.groups.unit), type, value: parseValue(type.kind, m.groups.v) });
+        }
+      }
+    });
+  }
+  return out.filter((c) => c.type.rule || new Set(out.filter((o) => o.key === c.key).map((o) => o.docId)).size > 1);
+}
+export function plantMistakes(docs, n = 3, seed = Date.now()) {
+  const rnd = seededRandom(seed);
+  const pool = blindCandidates(docs);
+  const keys = [...new Set(pool.map((c) => c.key))];
+  for (let i = keys.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [keys[i], keys[j]] = [keys[j], keys[i]]; }
+  const planted = []; let out = docs.map((d) => ({ ...d }));
+  for (const key of keys.slice(0, Math.min(n, keys.length))) {
+    const options = pool.filter((c) => c.key === key);
+    const c = options[Math.floor(rnd() * options.length)];
+    let v = shiftedValue(c.type.kind, c.value, rnd);
+    if (v === c.value) v = c.type.kind === "date" ? shiftedValue("date", c.value, () => 0.9) : c.value + 1;
+    const written = writeValue(c.type.kind, c.raw, v);
+    const after = c.text.slice(0, c.at) + written + c.text.slice(c.at + c.raw.length);
+    out = out.map((d) => { if (d.id !== c.docId) return d; const ls = d.text.split("\n"); ls[c.line - 1] = after; return { ...d, text: ls.join("\n") }; });
+    planted.push({ key, label: c.key.includes(":") ? `${c.type.label} for Unit ${c.key.split(":")[1]}` : c.type.label, docId: c.docId, docTitle: docTitle(docs.find((d) => d.id === c.docId)), line: c.line, before: c.text.trim(), after: after.trim(), from: displayValue(c.type.kind, c.value), to: displayValue(c.type.kind, parseValue(c.type.kind, written)) });
+  }
+  return { docs: out, planted, seed };
+}
+// Which hidden mistakes the check found, and anything it flagged that was not hidden.
+export function scoreBlind(planted, result) {
+  const onLine = (f, p) => f.sources.some((s) => s.docId === p.docId && s.line === p.line);
+  const rows = planted.map((p) => { const f = result.findings.find((x) => x.key === p.key || onLine(x, p)); return { ...p, caught: !!f, finding: f ? { number: f.number, label: f.label, summary: f.summary } : null }; });
+  const extra = result.findings.filter((f) => !planted.some((p) => f.key === p.key || onLine(f, p)));
+  return { rows, caught: rows.filter((r) => r.caught).length, total: rows.length, extra };
+}

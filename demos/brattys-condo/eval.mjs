@@ -170,5 +170,20 @@ check(!verifyAudit(log).ok && verifyAudit(log).brokenAt === 2, "Changing an old 
   check(!/DRAFT FOR REVIEW/.test(signed) && /approved by Margaret Hall/.test(signed) && /used in the review: yes/.test(signed) && /- 1\. Visitor parking spaces: 24 → 18/.test(signed), "Change list: approved list names the approver and lists the material change");
 }
 
+// Blind test: random mistakes hidden in the clean copy are all caught, with no false alarms.
+{
+  const { plantMistakes, scoreBlind, blindCandidates } = await import("./engine/engine.mjs");
+  let misses = 0, falseAlarms = 0, runs = 0, edits = 0;
+  for (let seed = 1; seed <= 300; seed++) for (const n of [1, 3, 5]) {
+    const b = plantMistakes(clean, n, seed); const r = runCheck(b.docs); const sc = scoreBlind(b.planted, r); runs++;
+    misses += sc.total - sc.caught; falseAlarms += sc.extra.length;
+    edits += b.docs.reduce((a, d, i) => a + d.text.split("\n").filter((x, j) => x !== clean[i].text.split("\n")[j]).length, 0) !== b.planted.length ? 1 : 0;
+  }
+  check(misses === 0 && falseAlarms === 0, `Blind test: ${runs} random runs, every hidden mistake caught, no false alarms`, `${misses} missed, ${falseAlarms} false alarms`);
+  check(edits === 0, "Blind test: each hidden mistake changes exactly one line");
+  const a = plantMistakes(clean, 3, 7), bb = plantMistakes(clean, 3, 7);
+  check(JSON.stringify(a.planted) === JSON.stringify(bb.planted) && new Set(blindCandidates(clean).map((c) => c.key)).size >= 13, "Blind test: same seed, same mistakes; 13 kinds of figure can be hidden");
+}
+
 console.log(`\n${failures === 0 ? "ALL CHECKS PASSED" : `${failures} CHECK(S) FAILED`}`);
 process.exit(failures ? 1 : 0);

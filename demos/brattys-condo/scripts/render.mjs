@@ -27,6 +27,7 @@ export function render(mode, opts = {}) {
     .replace("__VOICE__", hosted && opts.voice ? "true" : "false")
     .replace("__LIMIT_READER__", limit)
     .replace("__DOCS__", () => JSON.stringify(docs).replace(/</g, "\\u003c"))
+    .replace("__CLEAN__", () => JSON.stringify(loadPackage(`${root}docs/maple-ridge-clean`)).replace(/</g, "\\u003c"))
     .replace("__PRECEDENTS__", () => JSON.stringify(loadPrecedents(`${root}docs/precedents`)).replace(/</g, "\\u003c"))
     .replace("__REVISED__", () => JSON.stringify(readFileSync(`${root}docs/revisions/01-disclosure-statement-revised.md`, "utf8")).replace(/</g, "\\u003c"))
     .replace("__ENGINE__", () => engine);

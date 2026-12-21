@@ -244,6 +244,7 @@
   .ez-flow .checks button b { display:block } .ez-flow .checks button small { color:#5b6474 } .ez-flow .checks .ct { font-weight:700; color:var(--accent); white-space:nowrap }
   .ez-stats { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:8px 0 } .ez-stats div { background:#fff; border:1px solid var(--line); border-radius:10px; padding:10px 12px } .ez-stats b { display:block; font-size:1.25em } .ez-stats small { color:#5b6474 }
   .ez-sec { background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin:10px 0 } .ez-sec h3 { margin:0 0 6px; font-size:1em } .ez-sec ul { margin:0; padding-left:18px } .ez-sec li { margin:4px 0 }
+  .ez-test .verdict.good { color:var(--ok) }
   .ez-lbl { display:block; font-weight:700; margin:10px 0 4px }
   .ez-seal { font:600 .85em/1.5 ui-monospace, Menlo, monospace; background:#eef1f6; border-radius:8px; padding:8px 10px; word-break:break-all }
   .ez-chg .calls { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap } .ez-chg .calls button { border:1px solid var(--line); background:#fff; border-radius:20px; padding:8px 14px; font-size:.88em; cursor:pointer; min-height:40px }
@@ -993,7 +994,7 @@ function renderHow() {
         ${tile("cmp", "Revised versions", "Every change between two versions, for the lawyer's call", lastCmp && lastCmp.res ? `${lastCmp.res.changes.length} changes` : "Try it")}
       </div>
       <div class="arrow" aria-hidden="true"></div>
-      <div class="node">One record for this matter<small>${v.entries} ${v.entries === 1 ? "entry" : "entries"}, each sealed to the one before. ${v.ok ? "✓ Intact." : "✗ Altered."}</small></div>
+      <div class="node">One record for this matter<small>${v.entries === 1 ? "1 entry so far, sealed" : `${v.entries} entries, each sealed to the one before`}. ${v.ok ? "✓ Intact." : "✗ Altered."}</small></div>
       <div class="arrow" aria-hidden="true"></div>
       <div class="node">Measured results<small>This review, counted as it happened</small></div>
     </div>
@@ -1049,7 +1050,7 @@ function renderBlind() {
   const s = b.score, ff = byPriority(b.res.findings);
   const found = ff.map((f) => `<li class="bad"><span class="mk" aria-hidden="true">!</span><div><b>${esc(f.label)}</b><div class="vals">${f.sources.map((x) => `${esc(docName(x.docId))}, line ${x.line}: ${esc(x.display || "see the wording")}`).join(" · ")}</div></div></li>`).join("");
   const head = `<div class="ez-count"><span>Blind test</span><span class="ez-chip">${b.n} hidden</span></div>
-    <div class="ez-test"><div class="dn">Step 1: the clean copy</div><div class="verdict">${b.clean.findings.length === 0 ? "✓ Nothing found. All five documents agree." : `${b.clean.findings.length} found in the clean copy.`}</div></div>
+    <div class="ez-test"><div class="dn">Step 1: the clean copy</div><div class="verdict${b.clean.findings.length === 0 ? " good" : ""}">${b.clean.findings.length === 0 ? "✓ Nothing found. All five documents agree." : `${b.clean.findings.length} found in the clean copy.`}</div></div>
     <p class="muted">Step 2: ${b.n} ${b.n === 1 ? "mistake was" : "mistakes were"} hidden. Their list was sealed before I looked:</p><div class="ez-seal">${esc(b.seal)}</div>`;
   if (b.stage === "found") {
     return `${head}
@@ -1071,7 +1072,7 @@ function renderBlind() {
       <ul style="padding-left:18px;margin:6px 0 0">
         <li><b>It tests</b> the checking itself: when a figure in one document stops matching the others, it is found and quoted, and nothing else is flagged. It covers the ${new Set(blindCandidates(CLEAN_DOCS).map((c) => c.key)).size} kinds of figure I compare.</li>
         <li><b>It doesn't prove</b> that I can read your firm's real documents. These five are made up and written in one style, and on this link a fixed reader written for them finds the figures, not an AI model. Wording-only changes aren't tested here either; "Check a revised version" covers those.</li>
-        <li><b>On your own documents</b>, the private version would run on your firm's computer: an AI model would read one of your closed projects, its reading would pass the same word-for-word check, and this same blind test would be run on that package before anyone relies on it.</li>
+        <li><b>On your own documents,</b> the private version would run on your firm's computer: an AI model would read one of your closed projects, its reading would pass the same word-for-word check, and this same blind test would be run on that package before anyone relies on it.</li>
       </ul></div>
     <div class="ez-act"><button class="ez-big ez-go" data-ez="blind-run">Hide new mistakes and test again</button><button class="ez-big ez-alt" data-ez="blind-back">Go back</button></div>`;
 }

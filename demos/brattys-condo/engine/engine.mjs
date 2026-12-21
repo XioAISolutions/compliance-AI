@@ -26,10 +26,13 @@ const MONTHS = {
 export function parseValue(kind, raw) {
   const s = String(raw).trim();
   if (kind === "date") {
-    const m = s.match(/^([A-Za-z]+)\s+(\d{1,2}),\s*(\d{4})$/);
+    const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+    const dayOf = s.match(/^(\d{1,2})(?:st|nd|rd|th)?\s+day\s+of\s+([A-Za-z]+),?\s*(\d{4})$/i);
+    const m = dayOf ? [null, dayOf[2], dayOf[1], dayOf[3]] : s.match(/^([A-Za-z]+)\s+(\d{1,2}),\s*(\d{4})$/);
     if (!m || !MONTHS[m[1].toLowerCase()]) return null;
     const mm = String(MONTHS[m[1].toLowerCase()]).padStart(2, "0");
-    return `${m[3]}-${mm}-${m[2].padStart(2, "0")}`;
+    return `${m[3]}-${mm}-${String(m[2]).padStart(2, "0")}`;
   }
   // "ten (10)" -> 10 ; the digits in brackets win when both are present.
   const paren = s.match(/\((\d+)\)/);
@@ -63,7 +66,9 @@ const NUM = "(?<v>\\d[\\d,]*)";
 const MONEY = "(?<v>\\$[\\d,]+(?:\\.\\d{2})?)";
 const PCT = "(?<v>\\d+(?:\\.\\d+)?)%";
 const WORDNUM = "(?<v>[a-z]+ \\(\\d+\\)|\\d+)";
-const DATE = "(?<v>[A-Z][a-z]+ \\d{1,2}, \\d{4})";
+const DATE = "(?<v>[A-Z][a-z]+ \\d{1,2}, \\d{4}|\\d{1,2}(?:st|nd|rd|th)? day of [A-Z][a-z]+,? \\d{4}|\\d{4}-\\d{2}-\\d{2})";
+// Counts may be written "212", "two hundred and twelve (212)" or "212 Residential Units".
+const CNT = "(?<v>\\d[\\d,]*)\\)?";
 
 // Review order: purchaser rights and money first, then the building, then house rules.
 export const PRIORITY = [
@@ -75,40 +80,40 @@ export const PRIORITY = [
 
 export const FACT_TYPES = [
   { key: "residential_units", label: "Number of residential units", kind: "count", severity: "high",
-    patterns: [`${NUM} residential units`],
+    patterns: [`${CNT} residential (?:dwelling )?units`],
     why: "The unit count drives the proportions in the declaration and every purchaser's share of common expenses." },
   { key: "parking_units", label: "Number of parking units", kind: "count", severity: "high",
-    patterns: [`${NUM} parking units`],
+    patterns: [`${CNT} parking units`],
     why: "Parking units are sold as separate units, so a wrong count can mean selling a unit that will not exist." },
   { key: "storage_units", label: "Number of storage units", kind: "count", severity: "medium",
-    patterns: [`${NUM} storage units`],
+    patterns: [`${CNT} storage units`],
     why: "Storage units are sold as separate units, so the counts have to agree before sales close." },
   { key: "visitor_parking", label: "Visitor parking spaces", kind: "count", severity: "low",
-    patterns: [`${NUM} visitor parking spaces`],
+    patterns: [`${CNT} visitor parking spaces`],
     why: "Visitor parking is a common element purchasers rely on." },
   { key: "storeys", label: "Number of storeys", kind: "count", severity: "low",
-    patterns: [`${NUM} storeys`],
+    patterns: [`${CNT}[- ]storeys?\\b`],
     why: "Building height is a basic description purchasers rely on." },
   { key: "budget_total", label: "Total annual common expenses", kind: "money", severity: "high",
-    patterns: [`total annual common expenses (?:of|are) ${MONEY}`],
+    patterns: [`total (?:annual |budgeted )?common expenses(?: of| are| is|:) ${MONEY}`],
     why: "The disclosure statement has to match the budget statement it summarises; purchasers rely on this figure." },
   { key: "reserve_contribution", label: "Reserve fund contribution", kind: "money", severity: "high",
-    patterns: [`contribution to the reserve fund of ${MONEY}`],
+    patterns: [`contribution to the reserve fund of ${MONEY}`, `reserve fund contribution(?: of| is|:) ${MONEY}`],
     why: "An understated reserve contribution is a common source of later special assessments and purchaser complaints." },
   { key: "shared_facilities_pct", label: "Share of shared facilities costs", kind: "percent", severity: "high",
     patterns: [`pay ${PCT} of the shared facilities costs`, `Shared facilities \\(${PCT} share\\)`],
     why: "The cost-sharing percentage has to be the same in the declaration, the disclosure statement and the budget." },
   { key: "occupancy_first", label: "First Tentative Occupancy Date", kind: "date", severity: "high",
-    patterns: [`First Tentative Occupancy Date is ${DATE}`],
+    patterns: [`First Tentative Occupancy Date(?: is| shall be| will be|:)(?: the)? ${DATE}`],
     why: "Critical dates in the Tarion addendum control delay compensation; the disclosure statement must not contradict them." },
   { key: "occupancy_outside", label: "Outside Occupancy Date", kind: "date", severity: "high",
-    patterns: [`Outside Occupancy Date is ${DATE}`],
+    patterns: [`Outside Occupancy Date(?: is| shall be| will be|:)(?: the)? ${DATE}`],
     why: "The outside date is a purchaser's termination trigger." },
   { key: "deposit_pct", label: "Total deposits", kind: "percent", severity: "high",
-    patterns: [`deposits totalling ${PCT} of the Purchase Price`],
+    patterns: [`deposits? (?:totalling|totaling|aggregating|equal to) ${PCT} of the Purchase Price`],
     why: "The deposit structure described to purchasers has to match the agreement they sign." },
   { key: "rescission_days", label: "Rescission period", kind: "days", severity: "high",
-    patterns: [`rescind[^.]*?within ${WORDNUM} days`],
+    patterns: [`rescind[^.]*?within ${WORDNUM} days`, `cooling[- ]off period of ${WORDNUM} days`],
     why: "The rescission period is set by statute; a shorter period in the agreement invites a challenge to the sale.",
     rule: { equals: 10, authority: "Condominium Act, 1998, s. 73", note: "Section 73 gives a purchaser 10 days after receiving the disclosure statement to rescind. Counsel to confirm against the current statute." } },
   { key: "pet_limit", label: "Pet limit per unit", kind: "count", severity: "medium",
@@ -823,4 +828,35 @@ export function scoreBlind(planted, result) {
   const rows = planted.map((p) => { const f = result.findings.find((x) => x.key === p.key || onLine(x, p)); return { ...p, caught: !!f, finding: f ? { number: f.number, label: f.label, summary: f.summary } : null }; });
   const extra = result.findings.filter((f) => !planted.some((p) => f.key === p.key || onLine(f, p)));
   return { rows, caught: rows.filter((r) => r.caught).length, total: rows.length, extra };
+}
+
+// ---------------------------------------------------------------------------
+// One of the user's own documents, read on its own: every figure found (each
+// quoted from its line), what was not found, and the checks that make sense
+// inside one document. Nothing is compared against the sample package.
+// ---------------------------------------------------------------------------
+export function readOwnDocument(text, name = "your document") {
+  const raw = String(text);
+  const body = /^# /.test(raw.split("\n")[0]) ? raw : `# ${String(name).replace(/\.[a-z0-9]+$/i, "")}\n\n${raw}`;
+  const doc = { id: "own", text: body };
+  const facts = extractReference([doc]).map((f) => verifyFact(f, [doc])).filter((r) => r.ok).map((r) => r.fact);
+  const { findings, passed } = compare(facts, [doc]);
+  const kinds = FACT_TYPES.filter((t) => !t.single);
+  const found = kinds.map((t) => {
+    const list = facts.filter((f) => f.key.split(":")[0] === t.key);
+    const seen = new Set();
+    return { key: t.key, label: t.label, items: list.filter((f) => { const k = `${f.line}|${f.value}|${f.key}`; if (seen.has(k)) return false; seen.add(k); return true; }).map((f) => ({ line: f.line, quote: f.quote, display: displayValue(t.kind, f.value) + (f.key.includes(":") ? ` (Unit ${f.key.split(":")[1]})` : "") })) };
+  }).filter((x) => x.items.length);
+  const missing = kinds.filter((t) => !found.some((x) => x.key === t.key)).map((t) => t.label);
+  const terms = runTermsCheck([doc]);
+  // Line numbers as the user's own file has them (a heading may have been added above).
+  const off = body === raw ? 0 : 2, fix = (o) => ({ ...o, line: o.line - off });
+  found.forEach((x) => { x.items = x.items.map(fix); });
+  findings.forEach((f) => { f.sources = f.sources.map(fix); });
+  return {
+    lines: raw.split("\n").length, words: (raw.match(/\S+/g) || []).length,
+    found, missing, figures: found.reduce((a, x) => a + x.items.length, 0),
+    findings, arithmetic: passed.filter((p) => /adds up/.test(p.label)),
+    unusedTerms: terms.items.filter((x) => x.kind === "unused").map(fix), defined: terms.defined,
+  };
 }

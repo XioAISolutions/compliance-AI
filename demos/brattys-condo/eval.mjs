@@ -185,5 +185,25 @@ check(!verifyAudit(log).ok && verifyAudit(log).brokenAt === 2, "Changing an old 
   check(JSON.stringify(a.planted) === JSON.stringify(bb.planted) && new Set(blindCandidates(clean).map((c) => c.key)).size >= 13, "Blind test: same seed, same mistakes; 13 kinds of figure can be hidden");
 }
 
+// Usual real-world wording, read from one of the user's own documents on its own.
+{
+  const { readOwnDocument } = await import("./engine/engine.mjs");
+  const real = [
+    "DISCLOSURE STATEMENT",
+    "The Condominium shall consist of two hundred and twelve (212) Residential Dwelling Units in a 28-storey tower.",
+    "The First Tentative Occupancy Date shall be the 1st day of September, 2028.",
+    "The Outside Occupancy Date is 2029-09-01.",
+    "Total budgeted common expenses: $1,804,600",
+    "The reserve fund contribution is $165,000.",
+    "The Purchaser shall pay deposits aggregating 15% of the Purchase Price.",
+    "A statutory cooling-off period of ten (10) days applies.",
+    "For greater certainty, the project contains 214 residential units.",
+  ].join("\n");
+  const o = readOwnDocument(real, "tower.txt");
+  const got = Object.fromEntries(o.found.map((g) => [g.key, g.items.map((x) => `${x.display}@${x.line}`).join(",")]));
+  check(got.residential_units === "212@2,214@9" && got.storeys === "28@2" && got.occupancy_first === "September 1, 2028@3" && got.occupancy_outside === "September 1, 2029@4" && got.budget_total === "$1,804,600@5" && got.reserve_contribution === "$165,000@6" && got.deposit_pct === "15%@7" && got.rescission_days === "10 days@8", "Own document: figures in usual real-world wording are read, with the file's own line numbers", JSON.stringify(got));
+  check(o.findings.length === 1 && o.findings[0].key === "residential_units" && o.missing.includes("Number of parking units"), "Own document: a figure stated two ways is flagged; what wasn't found is listed as not checked");
+}
+
 console.log(`\n${failures === 0 ? "ALL CHECKS PASSED" : `${failures} CHECK(S) FAILED`}`);
 process.exit(failures ? 1 : 0);

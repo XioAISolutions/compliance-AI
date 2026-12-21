@@ -206,3 +206,15 @@ lawyer, check time, calls made, last blind-test score). Each check opens from it
 says where documents go: on the link, nothing leaves the browser (the page's security policy blocks all
 network requests unless the live model or voice is switched on); in the proposed private version,
 everything runs on a computer in the firm's office.
+
+### Trying one of your own documents
+
+"Try one of your own documents" reads a Word or text file on its own, in the browser, and never mixes
+it into the sample review. `readOwnDocument` (`engine/engine.mjs`) lists every figure found, each
+quoted with the file's own line number, flags a figure stated two ways inside the document, checks
+the rescission period against the statute, adds up a budget table, lists defined terms never used,
+and names every kind of figure it did not find, as "not checked, not that it agrees". The reader now
+also takes usual real-world wording: "two hundred and twelve (212) Residential Dwelling Units",
+"28-storey", "the 1st day of September, 2028", ISO dates, "Total budgeted common expenses: $…",
+"deposits aggregating 15%", "cooling-off period of ten (10) days". "Check a revised version" now
+refuses a file that is not a version of the sample document and points to this screen instead.

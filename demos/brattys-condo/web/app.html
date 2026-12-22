@@ -318,7 +318,7 @@
   <div class="sheet-card">
     <div class="sheet-top"><h3>Export</h3><span class="sp"></span><button class="link" id="sheet-close">Close</button></div>
     <div class="state" id="ex-state"></div>
-    <div class="approve" id="ex-approve"><input type="text" id="preparer" placeholder="Prepared by" aria-label="Prepared by"><input type="text" id="reviewer" placeholder="Approved by (a different lawyer)" aria-label="Approved by, a different lawyer"><button class="btn" id="approve">Approve</button></div>
+    <div class="approve" id="ex-approve"><input type="text" id="preparer" placeholder="Prepared by" aria-label="Prepared by"><input type="text" id="reviewer" placeholder="Approved by" aria-label="Approved by, a different lawyer"><button class="btn" id="approve">Approve</button></div>
     <ul class="exlist" id="exlist">
       <li><button data-ex="letter"><span class="fmt w">WORD</span><span><b>Fix list for the drafting team</b><small>Each item you marked to fix, with the exact wording from both documents and what to correct</small></span></button></li>
       <li><button data-ex="client"><span class="fmt w">WORD</span><span><b>Note to the developer</b><small>The same items in plain language, for your client to confirm</small></span></button></li>
@@ -692,7 +692,7 @@ function renderSheet() {
   const ok = unlocked(); const st = $("ex-state");
   if (ok) { st.className = "state okk"; st.textContent = `Prepared by ${approval.preparedBy}, approved by ${approval.reviewer}. Every export below is built from this exact report and your calls.`; }
   else if (approval) { st.className = "state lock"; st.textContent = `Something changed after ${approval.reviewer} approved, so downloads are locked until a lawyer approves again. You can still read everything.`; }
-  else { const p = progress(result, decisions); st.className = "state lock"; st.textContent = p.left && p.decided ? `Downloads unlock when a lawyer approves the report. You've decided ${p.decided} of ${p.total} items. You can read everything now.` : "Downloads unlock when a lawyer approves the report. You can read everything now."; }
+  else { const p = progress(result, decisions); st.className = "state lock"; st.textContent = p.left && p.decided ? `Downloads unlock when two people sign off: whoever prepared it, and a different lawyer who approves. You've decided ${p.decided} of ${p.total} items. You can read everything now.` : "Downloads unlock when two people sign off: whoever prepared it, and a different lawyer who approves. You can read everything now."; }
   $("ex-changes-li").hidden = !(lastCmp && lastCmp.res);
   $("ex-approve").hidden = ok;
   $("ex-download").disabled = !ok;

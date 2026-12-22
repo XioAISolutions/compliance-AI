@@ -1109,7 +1109,7 @@ function renderBlind() {
     ${s.extra.map((f) => `<div class="ez-why"><b>Flagged but not hidden:</b> ${esc(f.summary)}</div>`).join("")}
     <div class="ez-why"><b>What this proves, and what it doesn't.</b>
       <ul style="padding-left:18px;margin:6px 0 0">
-        <li><b>It tests</b> the checking itself: when a figure in one document stops matching the others, it is found and quoted, and nothing else is flagged. It covers the ${new Set(blindCandidates(CLEAN_DOCS).map((c) => c.key)).size} kinds of figure I compare.</li>
+        <li><b>It tests</b> the checking itself: when a figure in one document stops matching the others, it is found and quoted, and nothing else is flagged. It covers the ${new Set(blindCandidates(CLEAN_DOCS).map((c) => c.key)).size} kinds of figure that appear in more than one of these documents.</li>
         <li><b>It doesn't prove</b> that I can read your firm's real documents. These five are made up and written in one style, and on this link a fixed reader written for them finds the figures, not an AI model. Wording-only changes aren't tested here either; "Check a revised version" covers those.</li>
         <li><b>On your own documents,</b> the private version would run on your firm's computer: an AI model would read one of your closed projects, its reading would pass the same word-for-word check, and this same blind test would be run on that package before anyone relies on it.</li>
       </ul></div>

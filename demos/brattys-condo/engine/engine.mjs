@@ -470,7 +470,7 @@ export function runTermsCheck(docs) {
     const lines = doc.text.split("\n");
     const title = docTitle(doc);
     const defs = new Map();
-    lines.forEach((l, i) => { const m = l.match(/^\s*"([A-Z][A-Za-z ]+)" means\b/); if (m) defs.set(m[1], i); });
+    lines.forEach((l, i) => { const m = l.match(/^\s*["“]([A-Z][A-Za-z ]+)["”] means\b/); if (m) defs.set(m[1], i); });
     const seenRef = new Set();
     lines.forEach((l, i) => {
       if (/^#/.test(l)) return;
@@ -486,7 +486,7 @@ export function runTermsCheck(docs) {
     const flagged = new Set();
     lines.forEach((l, i) => {
       if (!l.trim() || /^#/.test(l) || /^FICTIONAL/.test(l) || isLabelLine(l)) return;
-      const text = l.replace(/^\s*"[^"]+" means\b/, "");
+      const text = l.replace(/^\s*["“][^"”]+["”] means\b/, "");
       for (const run of capitalRuns(text)) {
         if (TERM_SKIP_START.has(run.split(" ")[0]) || TERM_STOP.has(run) || defs.has(run) || flagged.has(run)) continue;
         flagged.add(run);
@@ -590,7 +590,12 @@ export function wordDiff(before, after) {
 export function compareVersions(docs, docId, newText, rules = SAMPLE_CHECKLIST) {
   const doc = docs.find((d) => d.id === docId);
   if (!doc) return null;
-  const A = doc.text.replace(/\r\n?/g, "\n").split("\n"), B = String(newText).replace(/\r\n?/g, "\n").split("\n");
+  // Compare sentence by sentence, so a Word or PDF version (paragraphs) lines up with a
+  // version written one sentence per line. Each sentence keeps the line it came from.
+  const units = (text) => String(text).replace(/\r\n?/g, "\n").split("\n").flatMap((l, i) => l.replace(/^\s*#+\s*/, "").replace(/\s*\|\s*/g, " ").trim().split(/(?<=[.;:?!])\s+(?=[“"(]?[A-Z0-9])/).map((t) => t.trim()).filter(Boolean).map((t) => ({ line: i + 1, text: t })));
+  const key = (t) => t.replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/\s+/g, " ").toLowerCase();
+  const UA = units(doc.text), UB = units(newText);
+  const A = UA.map((u) => key(u.text)), B = UB.map((u) => key(u.text));
   const ops = lcsPairs(A, B);
   const changes = [];
   let k = 0;
@@ -598,13 +603,13 @@ export function compareVersions(docs, docId, newText, rules = SAMPLE_CHECKLIST) 
     if (ops[k][0] === "=") { k++; continue; }
     const del = [], add = [];
     while (k < ops.length && ops[k][0] !== "=") { if (ops[k][0] === "-") del.push(ops[k][1]); else add.push(ops[k][2]); k++; }
-    const dl = del.filter((i) => A[i].trim()), al = add.filter((j) => B[j].trim());
+    const dl = del, al = add;
     const n = Math.max(dl.length, al.length);
     for (let q = 0; q < n; q++) {
       const i = dl[q], j = al[q];
-      const before = i === undefined ? null : { line: i + 1, text: A[i].trim() };
-      const after = j === undefined ? null : { line: j + 1, text: B[j].trim() };
-      if (before && after && before.text === after.text) continue;
+      const before = i === undefined ? null : { line: UA[i].line, text: UA[i].text };
+      const after = j === undefined ? null : { line: UB[j].line, text: UB[j].text };
+      if (before && after && key(before.text) === key(after.text)) continue;
       const fb = before ? lineFigures(before.text) : [], fa = after ? lineFigures(after.text) : [];
       const figures = [];
       for (const f of fb) { const g = fa.find((x) => x.key === f.key); if (!g || g.value !== f.value) figures.push({ label: f.label, before: f.display, after: g ? g.display : "removed" }); }
@@ -622,7 +627,7 @@ export function compareVersions(docs, docId, newText, rules = SAMPLE_CHECKLIST) 
   const altered = next.findings.filter((f) => { const g = was.findings.find((x) => x.key === f.key); return g && g.summary !== f.summary; });
   const clBefore = Object.fromEntries((was.checklist || []).map((c) => [c.id, c.status]));
   const checklist = (next.checklist || []).filter((c) => clBefore[c.id] && clBefore[c.id] !== c.status).map((c) => ({ label: c.label, before: clBefore[c.id], after: c.status }));
-  return { docId, docTitle: docTitle(doc), changes, created, fixed, altered, checklist, before: was.findings.length, after: next.findings.length };
+  return { docId, docTitle: docTitle(doc), changes, created, fixed, altered, checklist, before: was.findings.length, after: next.findings.length, sentences: UA.length };
 }
 
 // ---------------------------------------------------------------------------

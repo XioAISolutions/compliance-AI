@@ -455,6 +455,12 @@ export function changeName(x) {
   const t = (x.after || x.before).text.replace(/\s+/g, " ").trim();
   return `${CHANGE_KIND[x.kind]}: ${t.length > 70 ? t.slice(0, 67).replace(/\s+\S*$/, "") + "…" : t}`;
 }
+// "page 3" for a line of text read from a PDF (pages = the first line index of each page), else "line 12".
+export function pageOrLine(pages, line) {
+  if (!pages || !pages.length) return `line ${line}`;
+  let p = 0; while (p + 1 < pages.length && pages[p + 1] <= line - 1) p++;
+  return `page ${p + 1}`;
+}
 export function changeList(res, { approval = null, used = false, fileName = "", calls = {} } = {}) {
   const ch = res.changes, short = shortName(res.docTitle);
   const callOf = (i) => (calls[i] === "material" ? "Material" : calls[i] === "not" ? "Not material" : "Not decided");
@@ -491,7 +497,7 @@ export function changeList(res, { approval = null, used = false, fileName = "", 
       L.push(`${i + 1}. ${changeName(x)}`);
       if (x.figures.length) L.push(`  - ${CHANGE_KIND[x.kind]}`);
       if (x.before) L.push(`  - Before, line ${x.before.line}: “${x.before.text}”`);
-      if (x.after) L.push(`  - Revised, line ${x.after.line}: “${x.after.text}”`);
+      if (x.after) L.push(`  - Revised, ${pageOrLine(res.pagesAfter, x.after.line)}: “${x.after.text}”`);
       L.push(`  - Lawyer's call: **${callOf(i)}**`);
     });
     L.push("");

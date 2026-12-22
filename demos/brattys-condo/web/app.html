@@ -295,7 +295,7 @@
       <div class="docbar"><span id="doc-status"></span><span class="sp"></span><button class="link" id="import-btn">Use your own file</button><button class="link" id="edit-toggle">Edit</button><button class="link" id="reset-docs" hidden>Undo my changes</button></div>
       <div class="view doc" id="doc"></div>
       <textarea class="editor" id="editor" hidden spellcheck="false" aria-label="Document text"></textarea>
-      <input type="file" id="file" accept=".docx,.txt,.md,text/plain" hidden>
+      <input type="file" id="file" accept=".docx,.pdf,.txt,.md,text/plain,application/pdf" hidden>
     </div>
     <div class="view rec" id="view-record" hidden>
       <p style="margin-top:0"><span id="chain"></span> Each entry carries a fingerprint of the one before it, so an old entry can't be quietly changed. <button class="link" id="tamper">Try to change an old entry</button></p>
@@ -336,8 +336,8 @@
 <div id="print" aria-hidden="true"></div>
 <audio id="player" hidden></audio>
 <input type="file" id="rules-file" accept=".json,application/json" hidden>
-<input type="file" id="rev-file" accept=".docx,.txt,.md,text/plain" hidden>
-<input type="file" id="own-file" accept=".docx,.txt,.md,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+<input type="file" id="rev-file" accept=".docx,.pdf,.txt,.md,text/plain,application/pdf" hidden>
+<input type="file" id="own-file" accept=".docx,.pdf,.txt,.md,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
 
 <script>
 __ENGINE__
@@ -345,7 +345,16 @@ const ORIGINAL_DOCS = __DOCS__;
 const REVISED_SAMPLE = __REVISED__;
 const PRECEDENTS = __PRECEDENTS__;
 const CLEAN_DOCS = __CLEAN__;
+// PDFs are read in the browser with pdf.js, which loads from this same site the first time a PDF is opened.
+// Only on the hosted link: a saved copy opened from disk can't load it, and says so.
 const MODE = "__MODE__";
+const PDF_OK = MODE === "hosted" && /^https?:$/.test(location.protocol);
+let pdfReader = PDF_OK ? async (bytes) => {
+  const pdfjs = await import("/vendor/pdf.min.mjs");
+  pdfjs.GlobalWorkerOptions.workerSrc = "/vendor/pdf.worker.min.mjs";
+  return pdfTextFrom(pdfjs, bytes);
+} : null;
+const UPLOAD = () => ({ pdf: pdfReader });
 const LIVE = __LIVE__;
 const VOICE = __VOICE__;
 const NET = LIVE || VOICE || MODE === "server";
@@ -500,7 +509,7 @@ function recheck(reason) {
 async function importFile(file) {
   if (!file) return;
   try {
-    const { text, kind } = await readUpload(file);
+    const { text, kind } = await readUpload(file, UPLOAD());
     if (!text.trim()) throw new Error("I couldn't find any text in that file");
     const before = result.findings; const wasApproved = unlocked();
     const slot = currentDoc;
@@ -944,7 +953,7 @@ function renderCompare() {
       <p>When a developer changes a document after buyers have it, every change has to be found, and the lawyer decides whether any is material. I compare the revised version with the current one line by line, then check all five documents again.</p>
       ${c.msg ? `<p class="ez-why">${esc(c.msg)}</p>` : ""}
       <div class="ez-act"><button class="ez-big ez-go" data-ez="cmp-sample">Use the sample revised disclosure statement<small>Made up for this demonstration</small></button>
-      <button class="ez-big ez-alt" data-ez="cmp-own">Open my own revised file<small>Word or text, read in this browser only</small></button></div>
+      <button class="ez-big ez-alt" data-ez="cmp-own">Open my own revised file<small>${PDF_OK ? "PDF, Word or text" : "Word or text"}, read in this browser only</small></button></div>
       <div class="ez-edit"><label for="cmp-doc">My own file is a new version of</label><div class="row"><select id="cmp-doc">${ORIGINAL_DOCS.map((x) => `<option value="${esc(x.id)}"${x.id === c.docId ? " selected" : ""}>${esc(docName(x.id))}</option>`).join("")}</select></div></div>
       <p><button class="ez-small" data-ez="cmp-back">Go back</button></p>`;
   }
@@ -960,7 +969,7 @@ function renderCompare() {
   const cards = ch.map((x, i) => `<div class="ez-chg"><span class="tag ${x.kind}">${TAG[x.kind]}</span>
     ${x.figures.map((f) => `<div class="fig">${esc(f.label)}: ${esc(f.before)} → ${esc(f.after)}</div>`).join("")}
     ${x.before ? `<div class="side"><small>Before, line ${x.before.line}</small>“${x.words ? cmpWords(x.words.before, "del") : `<del>${esc(x.before.text)}</del>`}”</div>` : ""}
-    ${x.after ? `<div class="side"><small>Revised, line ${x.after.line}</small>“${x.words ? cmpWords(x.words.after, "mark") : `<mark>${esc(x.after.text)}</mark>`}”</div>` : ""}
+    ${x.after ? `<div class="side"><small>Revised, ${pageOrLine(r.pagesAfter, x.after.line)}</small>“${x.words ? cmpWords(x.words.after, "mark") : `<mark>${esc(x.after.text)}</mark>`}”</div>` : ""}
     <div class="calls" role="group" aria-label="Your call on change ${i + 1}"><button data-ez="chg" data-i="${i}" data-v="material" class="${c.calls[i] === "material" ? "on" : ""}" aria-pressed="${c.calls[i] === "material"}">Material</button><button data-ez="chg" data-i="${i}" data-v="not" class="${c.calls[i] === "not" ? "on" : ""}" aria-pressed="${c.calls[i] === "not"}">Not material</button></div></div>`).join("");
   return `<h2>What changed in the ${esc(shortName(origTitle(r.docId)))}</h2>
     <p class="muted">Compared with ${c.name ? `your file ${esc(c.name)}` : "the sample revised version"}.</p>
@@ -1026,34 +1035,35 @@ function renderOwn() {
   const o = ezOwn;
   if (!o.res) {
     return `<div class="ez-face">${FACE}<h2 style="margin:0">Try one of your own documents</h2></div>
-      <p class="lead">Open a disclosure statement, declaration or agreement from one of your own files. I read it here in your browser${NET ? "" : ", and this page can't send it anywhere"}. It isn't mixed into the Maple Ridge review.</p>
+      <p class="lead">Open a disclosure statement, declaration or agreement from one of your own files. I read it here in your browser${NET ? "" : ", and this page can't send it anywhere"}. It isn't mixed into the Maple Ridge review.</p>${PDF_OK ? `<p class="muted">For a PDF, this page loads its PDF reader from this same site the first time. Your file still stays in your browser.</p>` : ""}
       <p>On this link, a fixed reader looks for the ${FACT_TYPES.filter((t) => !t.single).length} kinds of figure I compare, in the usual ways they're written. It will miss figures written other ways, so I'll show you exactly what I found and what I didn't.</p>
       ${o.msg ? `<p class="ez-why" role="alert">${esc(o.msg)}</p>` : ""}
-      <div class="ez-act"><button class="ez-big ez-go" data-ez="own-open">Open a Word or text file<small>A PDF has to be saved as Word first</small></button>
+      <div class="ez-act"><button class="ez-big ez-go" data-ez="own-open">${PDF_OK ? "Open a PDF, Word or text file<small>A PDF saved from Word or a drafting system, not a scan</small>" : "Open a Word or text file<small>PDFs can be read on the shared link</small>"}</button>
       <button class="ez-big ez-alt" data-ez="own-back">Go back</button></div>`;
   }
   const r = o.res, nf = r.figures;
-  const groups = r.found.map((g) => `<li><span class="mk" aria-hidden="true">✓</span><div><b>${esc(g.label)}</b>${g.items.map((x) => `<div class="vals">${esc(x.display)}, line ${x.line}: “${esc(x.quote.length > 220 ? x.quote.slice(0, 217) + "…" : x.quote)}”</div>`).join("")}</div></li>`).join("");
-  const inner = r.findings.map((f) => `<li class="bad"><span class="mk" aria-hidden="true">!</span><div><b>${esc(f.authority ? `${f.label}: ${f.sources.map((s) => s.display).join(", ")}` : `${f.label} is stated differently in this document`)}</b><div class="vals">${f.authority ? `${esc(f.authority.citation)} gives 10 days. A lawyer confirms the current statute.` : f.sources.map((s) => `${esc(s.display)} on line ${s.line}`).join(" · ")}</div></div></li>`).join("");
+  const at = (line) => pageOrLine(r.pages, line);
+  const groups = r.found.map((g) => `<li><span class="mk" aria-hidden="true">✓</span><div><b>${esc(g.label)}</b>${g.items.map((x) => `<div class="vals">${esc(x.display)}, ${at(x.line)}: “${esc(x.quote.length > 220 ? x.quote.slice(0, 217) + "…" : x.quote)}”</div>`).join("")}</div></li>`).join("");
+  const inner = r.findings.map((f) => `<li class="bad"><span class="mk" aria-hidden="true">!</span><div><b>${esc(f.authority ? `${f.label}: ${f.sources.map((s) => s.display).join(", ")}` : `${f.label} is stated differently in this document`)}</b><div class="vals">${f.authority ? `${esc(f.authority.citation)} gives 10 days. A lawyer confirms the current statute.` : f.sources.map((s) => `${esc(s.display)} on ${at(s.line)}`).join(" · ")}</div></div></li>`).join("");
   const repeated = r.found.filter((g) => new Set(g.items.map((x) => x.display)).size === 1 && g.items.length > 1).length;
   return `<div class="ez-count"><span>Your own document</span><span class="ez-chip">${nf} ${nf === 1 ? "figure" : "figures"} found</span></div>
     <h2 class="ez-in">What I read in ${esc(o.name)}</h2>
-    <p class="lead">${r.lines} lines, ${r.words.toLocaleString("en-CA")} words. ${nf ? `I found ${nf} ${nf === 1 ? "figure" : "figures"} of ${r.found.length} ${r.found.length === 1 ? "kind" : "kinds"}, each quoted from its line.` : "I didn't find any of the figures I compare in it."}</p>
+    <p class="lead">${r.pages ? `A PDF of ${r.pages.length} ${r.pages.length === 1 ? "page" : "pages"}` : `${r.lines} lines`}, ${r.words.toLocaleString("en-CA")} words. ${nf ? `I found ${nf} ${nf === 1 ? "figure" : "figures"} of ${r.found.length} ${r.found.length === 1 ? "kind" : "kinds"}, each quoted from its line.` : "I didn't find any of the figures I compare in it."}</p>
     ${nf ? `<ul class="ez-rules">${groups}</ul>` : ""}
     <h2>Checks inside this document</h2>
     <ul class="ez-rules">${inner}${!r.findings.length ? `<li><span class="mk" aria-hidden="true">✓</span><div><b>${repeated ? `Where a figure appears more than once, it's the same every time (${repeated} ${repeated === 1 ? "kind" : "kinds"}).` : "No figure I found appears twice with different values."}</b>${r.found.some((g) => g.key === "rescission_days") ? `<div class="vals">The rescission period matches the 10 days in the statute.</div>` : ""}</div></li>` : ""}
       ${r.arithmetic.map((a) => `<li><span class="mk" aria-hidden="true">✓</span><div><b>${esc(a.label.replace(/^The .+ adds up$/, "The budget table adds up"))}</b><div class="vals">${esc(a.detail)}</div></div></li>`).join("")}
-      ${r.defined ? `<li class="${r.unusedTerms.length ? "miss" : ""}"><span class="mk" aria-hidden="true">${r.unusedTerms.length ? "?" : "✓"}</span><div><b>${r.unusedTerms.length ? `${r.unusedTerms.length} of ${r.defined} defined terms are never used` : `All ${r.defined} defined terms are used`}</b>${r.unusedTerms.map((x) => `<div class="vals">${esc(x.term)}, defined on line ${x.line}</div>`).join("")}</div></li>` : ""}</ul>
+      ${r.defined ? `<li class="${r.unusedTerms.length ? "miss" : ""}"><span class="mk" aria-hidden="true">${r.unusedTerms.length ? "?" : "✓"}</span><div><b>${r.unusedTerms.length ? `${r.unusedTerms.length} of ${r.defined} defined terms are never used` : `All ${r.defined} defined terms are used`}</b>${r.unusedTerms.map((x) => `<div class="vals">${esc(x.term)}, defined on ${at(x.line)}</div>`).join("")}</div></li>` : ""}</ul>
     ${r.missing.length ? `<div class="ez-why"><b>Not found in this file:</b> ${esc(r.missing.join(", "))}. That means not checked, not that it agrees. On your firm's computer, an AI model would read figures written in any wording, and each would pass the same word-for-word check.</div>` : ""}
-    <p class="muted">Nothing from this file was added to the Maple Ridge review, and nothing was kept after you leave this screen.</p>
+    <p class="muted">Nothing from this file was added to the Maple Ridge review, and nothing was kept after you leave this screen.${r.pages ? " The PDF was read in this browser; the PDF reader loads from this site, and your file is never sent." : ""}</p>
     <div class="ez-act"><button class="ez-big ez-go" data-ez="own-open">Open another file</button><button class="ez-big ez-alt" data-ez="own-back">Go back</button></div>`;
 }
 $("own-file").addEventListener("change", async () => {
   const f = $("own-file").files[0]; $("own-file").value = "";
   if (!f || !ezOwn) return;
   try {
-    const { text } = await readUpload(f); if (!text.trim()) throw new Error("I couldn't find any text in that file");
-    const res = readOwnDocument(text, String(f.name));
+    const up = await readUpload(f, UPLOAD()); const text = up.text; if (!text.trim()) throw new Error("I couldn't find any text in that file");
+    const res = readOwnDocument(text, String(f.name)); res.pages = up.pages || null; res.kind = up.kind;
     ezOwn = { name: String(f.name).slice(0, 80), res };
     log_("document.read", { reason: `Read on its own: ${res.figures} figures found, ${res.findings.length} to look at` });
   } catch (e) { ezOwn = { msg: `${String(e.message || e).replace(/^./, (c) => c.toUpperCase())}. Nothing changed.` }; }
@@ -1123,11 +1133,11 @@ function callChange(i, v) {
   document.querySelectorAll(`[data-ez="chg"][data-i="${i}"]`).forEach((b) => { const on = c.calls[i] === b.dataset.v; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
   const t = $("cmp-tally"); if (t) t.innerHTML = cmpTally(c);
 }
-function runCompare(docId, text, name) {
+function runCompare(docId, text, name, pages) {
   const body = /^# /m.test(String(text).split("\n")[0]) ? String(text) : `# ${origTitle(docId)}\n\n${text}`;
   const res = compareVersions(docs, docId, body, rules);
-  const orig = (docs.find((d) => d.id === docId) || { text: "" }).text.split("\n").filter((l) => l.trim()).length;
-  if (name && res.changes.length > Math.max(8, orig * 0.6)) {
+  if (pages && pages.length) { const off = body === String(text) ? 0 : 2; res.pagesAfter = pages.map((p) => p + off); }
+  if (name && res.changes.length > Math.max(8, res.sentences * 0.6)) {
     ezCompare = { ...ezCompare, docId, res: null, msg: `${name} doesn't look like a version of the Maple Ridge ${shortName(origTitle(docId))}: most of its lines are different. To see what I can read in one of your own documents, choose Try one of your own documents on the first screen.` };
     return renderEasy();
   }
@@ -1152,7 +1162,7 @@ function useRevision() {
 $("rev-file").addEventListener("change", async () => {
   const f = $("rev-file").files[0]; $("rev-file").value = "";
   if (!f || !ezCompare) return;
-  try { const { text } = await readUpload(f); if (!text.trim()) throw new Error("I couldn't find any text in that file"); runCompare(ezCompare.docId, text, String(f.name)); }
+  try { const up = await readUpload(f, UPLOAD()); const text = up.text; if (!text.trim()) throw new Error("I couldn't find any text in that file"); runCompare(ezCompare.docId, text, String(f.name), up.pages); }
   catch (e) { ezCompare.msg = `${String(e.message || e).replace(/^./, (c) => c.toUpperCase())}. Nothing changed.`; renderEasy(); }
 });
 // Defined terms and schedules (the Definely idea): found by pattern, each with its line.
@@ -1254,7 +1264,7 @@ function screenWords() {
   if (ezSrc) { const d = docs.find((x) => x.id === ezSrc.docId); const t = d ? (d.text.split("\n")[ezSrc.line - 1] || "") : ""; return `The ${shortName(origTitle(ezSrc.docId))}, line ${ezSrc.line}. ${t.replace(/[#*|]/g, " ")}`; }
   if (ezCompare) { const r = ezCompare.res; if (!r) return `Check a revised version. I compare a revised document with the current one, line by line, then check all five documents again.`; return `${r.changes.length} changes in the ${shortName(origTitle(r.docId))}. ${r.changes.map((x) => x.figures.length ? x.figures.map((f) => `${f.label}: from ${f.before} to ${f.after}.`).join(" ") : x.kind === "added" ? `New sentence: ${x.after.text}` : x.kind === "removed" ? `Removed: ${x.before.text}` : `Wording changed: ${x.after.text}`).join(" ")} ${r.created.map((f) => `New disagreement: ${f.summary}`).join(" ")} ${r.fixed.map((f) => `Fixed: ${f.label} now agrees.`).join(" ")}`; }
   if (ezRulesEdit) return `Change your firm's checklist. Change a number or the wording, then press Save, and I'll check all five documents again.`;
-  if (ezOwn) { const r = ezOwn.res; if (!r) return "Try one of your own documents. Open a Word or text file. I read it in your browser and show exactly which figures I found and which I didn't."; return `In ${ezOwn.name} I found ${r.figures} figures. ${r.found.map((g) => `${g.label}: ${g.items.map((x) => x.display).join(", ")}.`).join(" ")} ${r.findings.length ? `${r.findings.length} to look at.` : ""} Not found: ${r.missing.join(", ")}. Not found means not checked.`; }
+  if (ezOwn) { const r = ezOwn.res; if (!r) return `Try one of your own documents. Open a ${PDF_OK ? "PDF, Word" : "Word"} or text file. I read it in your browser and show exactly which figures I found and which I didn't.`; return `In ${ezOwn.name} I found ${r.figures} figures. ${r.found.map((g) => `${g.label}: ${g.items.map((x) => x.display).join(", ")}.`).join(" ")} ${r.findings.length ? `${r.findings.length} to look at.` : ""} Not found: ${r.missing.join(", ")}. Not found means not checked.`; }
   if (ezHow) return `How I work. I'm one assistant directing five checks: whether the documents agree, your firm's checklist, defined terms and schedules, your earlier projects, and revised versions. Each writes what it finds to one record for this matter. In this review: ${result.findings.length} disagreements, ${(result.checklist || []).filter((c) => c.status !== "met").length} checklist rules not met, and ${((result.terms || {}).items || []).length} drafting slips. On this link everything runs in your browser and nothing is uploaded. A private version would run on a computer in your office.`;
   if (ezBlind) { const b = ezBlind; if (b.stage === "intro") return "Test me blind. First I check a clean copy of the package, which should come back with nothing. Then the page hides mistakes at random, and I check it again without being told where."; if (b.stage === "found") return `The clean copy: ${b.clean.findings.length ? b.clean.findings.length + " found" : "nothing found"}. With ${b.n} hidden, I found ${b.res.findings.length}. ${byPriority(b.res.findings).map((f) => f.summary).join(" ")}`; return `Caught ${b.score.caught} of ${b.score.total}, with ${b.score.extra.length} false alarms. ${b.score.rows.map((r) => `${r.label} was changed from ${r.from} to ${r.to} in the ${shortName(r.docTitle)}. ${r.caught ? "Caught." : "Missed."}`).join(" ")}`; }
   if (ezCheck) return `Here is how you can check my work. Every problem shows the documents' own words, and you can open each document at that sentence. I don't make up quotes: if a sentence isn't in the document word for word, I throw it out. I list everything I compared, not only the problems. I don't check whether the law is still current, or anything outside these five documents. And every step is recorded.`;

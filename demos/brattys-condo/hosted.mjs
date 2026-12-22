@@ -24,6 +24,8 @@ const client = LIVE ? new Anthropic({ timeout: 45_000, maxRetries: 1 }) : null;
 
 const page = render("hosted", { live: LIVE, voice: VOICE });
 const OG_PNG = readFileSync(new URL("./web/assets/og.png", import.meta.url));
+const PDFJS = new URL("./node_modules/pdfjs-dist/legacy/build/", import.meta.url);
+const VENDOR = { "/vendor/pdf.min.mjs": readFileSync(new URL("pdf.min.mjs", PDFJS)), "/vendor/pdf.worker.min.mjs": readFileSync(new URL("pdf.worker.min.mjs", PDFJS)) };
 // Link preview for Outlook, Teams, Slack and iMessage. The host only fills meta tags, and is checked first.
 function pageFor(req) {
   const host = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim();
@@ -41,7 +43,7 @@ function pageFor(req) {
   ].join("\n"));
 }
 const connect = LIVE || VOICE ? "'self'" : "'none'";
-const CSP = `default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src ${connect}; img-src data:; media-src blob: data:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`;
+const CSP = `default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'self'; worker-src 'self'; connect-src ${connect}; img-src data:; media-src blob: data:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`;
 
 // Simple per-visitor and per-day limits so a shared link can't run up a bill.
 const hits = new Map(); let day = new Date().toISOString().slice(0, 10); let dayCount = { grace: 0, voice: 0 };
@@ -63,6 +65,11 @@ const json = (res, code, body) => { res.writeHead(code, { "content-type": "appli
 createServer(async (req, res) => {
   const path = (req.url || "/").split("?")[0];
   try {
+    // The PDF reader (pdf.js, Apache-2.0). Only code is served; a PDF the visitor opens is read in their browser.
+    if (path === "/vendor/pdf.min.mjs" || path === "/vendor/pdf.worker.min.mjs") {
+      res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff" });
+      return res.end(VENDOR[path]);
+    }
     if (path === "/health") { res.writeHead(200, { "content-type": "text/plain" }); return res.end("ok"); }
 
     if (path === "/api/grace" && req.method === "POST") {

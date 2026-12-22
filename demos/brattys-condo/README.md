@@ -42,6 +42,7 @@ The eval checks: 12/12 caught with no extras; every quote verbatim; zero finding
 
 ## Limits, stated plainly
 
+- PDFs: text PDFs only. Scans are refused, not guessed at.
 - The built-in reader is written for this package's wording. Real packages need the local model, and the model path has only been tested here against a stand-in model; run `node eval.mjs --model qwen3.8:27b` on the 4090 before relying on it.
 - It checks consistency between documents and one statutory period. It is not a full review against the Condominium Act, 1998, and it gives no legal advice.
 - The s. 73 note should be confirmed against the current statute by counsel.
@@ -132,8 +133,16 @@ in the Excel register, and each call is recorded in the activity record.
 
 With no keys set (the default), the documents are fictional, the check runs in the visitor's browser,
 and the page's Content-Security-Policy (`connect-src 'none'`) blocks it from sending anything anywhere.
-A lawyer can drop in their own Word (.docx) or text file, or edit any document on screen: the file is
+A lawyer can drop in their own PDF, Word (.docx) or text file, or edit any document on screen: the file is
 read in the browser and never leaves it, and Grace re-checks all five documents and says what changed.
+
+PDFs are read with [pdf.js](https://github.com/mozilla/pdf.js) (`pdfjs-dist`, Apache License 2.0), served
+from this same site at `/vendor/pdf.min.mjs` and `/vendor/pdf.worker.min.mjs` the first time a PDF is
+opened; the CSP adds only `script-src 'self'` and `worker-src 'self'` for it, and `connect-src` stays
+`'none'`. It reads the text a PDF carries (one saved from Word or a drafting system), rejoins lines that
+were wrapped across the page, and cites findings by page. A scanned PDF has no text to read and is
+refused with a message saying so; reading scans needs OCR, which this link does not do. A saved copy
+of the page opened from disk can't load the reader and says so.
 
 Two optional switches, set as Railway variables by the account owner (never in code or chat):
 
@@ -209,7 +218,7 @@ everything runs on a computer in the firm's office.
 
 ### Trying one of your own documents
 
-"Try one of your own documents" reads a Word or text file on its own, in the browser, and never mixes
+"Try one of your own documents" reads a PDF, Word or text file on its own, in the browser, and never mixes
 it into the sample review. `readOwnDocument` (`engine/engine.mjs`) lists every figure found, each
 quoted with the file's own line number, flags a figure stated two ways inside the document, checks
 the rescission period against the statute, adds up a budget table, lists defined terms never used,

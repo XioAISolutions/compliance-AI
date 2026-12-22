@@ -17,10 +17,12 @@ export function render(mode, opts = {}) {
     ? "On this machine, facts are read both by the local AI model and by the checker's own pattern reader, and both pass the same word-for-word check. The AI reading has to be tested on the firm's own documents before anyone relies on it."
     : "This file uses the checker's own pattern reader, which is written for this fictional package. On the firm's machine, a local AI model reads real documents in any wording, and its reading goes through the same word-for-word check.";
   const html = readFileSync(`${root}web/app.html`, "utf8");
+  // On the hosted link, the PDF reader (pdf.js) loads from this same site when a PDF is opened.
+  const cspFinal = mode === "hosted" ? csp.replace("script-src 'unsafe-inline'", "script-src 'unsafe-inline' 'self'") : csp;
   const face = "data:image/jpeg;base64," + readFileSync(`${root}web/assets/grace-face-160.jpg`).toString("base64");
   const hosted = mode === "hosted";
   return (hosted ? html.replace('<meta name="viewport"', '<meta name="robots" content="noindex, nofollow">\n<meta name="viewport"') : html)
-    .replace("__CSP__", csp)
+    .replace("__CSP__", cspFinal)
     .replace("__MODE__", mode)
     .replaceAll("__FACE__", face)
     .replace("__LIVE__", hosted && opts.live ? "true" : "false")

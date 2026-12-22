@@ -1348,7 +1348,7 @@ function renderEasy() {
     h = renderTerms();
   } else {
     const p = progress(result, decisions), ok = unlocked();
-    h = `<div class="ez-face"><svg class="ez-tick" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M14 27l8 8 16-17"/></svg><div><b style="font-size:1.25em">All ${n} done.</b><br><span class="muted">Grace wrote the fix list from your choices.</span></div></div>
+    h = `<div class="ez-face"><svg class="ez-tick" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M14 27l8 8 16-17"/></svg><div><b style="font-size:1.25em">All ${n} done.</b><br><span class="muted">I wrote the fix list from your choices.</span></div></div>
       <p class="lead">You put <b>${p.raise}</b> on the fix list and noted <b>${p.note}</b> on the file.</p>
       ${(() => { const cl = result.checklist || [], b = cl.filter((c) => c.status !== "met").length; return cl.length ? `<p>Your firm's checklist: <b>${b ? `${b} of ${cl.length} rules not met` : `all ${cl.length} rules met`}</b>${b ? (decisions.checklist === "note" ? ", noted on the file." : ", in their own section of the fix list.") : "."} <button class="ez-small" data-ez="rules">See the checklist</button></p>` : ""; })()}
       ${(() => { const ti = (result.terms || {}).items || []; return ti.length ? `<p>Defined terms and schedules: <b>${ti.length} to look at</b>${decisions.terms === "note" ? ", noted on the file." : ", at the end of the fix list."}</p>` : ""; })()}

@@ -237,6 +237,19 @@ check(!verifyAudit(log).ok && verifyAudit(log).brokenAt === 2, "Changing an old 
   check(figures?.items.map((i) => i.display).join(",") === "212,214" && own.findings.some((f) => f.key === "residential_units"), "Own document: direct unit-count statements verified; negations, ranges and maximums ignored");
 }
 
+// The AI reader in any wording: a figure the fixed patterns can't read is accepted only when its quote is
+// word for word in the document, the figure is written in that quote, and it sits next to the word it describes.
+{
+  const { verifyFact } = await import("./engine/engine.mjs");
+  const t = ["X", "The building will contain two hundred and twelve homes on 28 floors.", "Purchasers may cancel within ten (10) days of receipt.", "Buyers pay a total deposit of 15 per cent of the price.", "The total budgeted common expenses come to $1,804,600 for the first year.", "Each owner may keep two pets in a suite of 3 rooms."].join("\n");
+  const doc = [{ id: "d", text: t }], line = (n) => t.split("\n")[n - 1];
+  const v = (key, value, n) => verifyFact({ docId: "d", key, value, quote: line(n), source: "model:test" }, doc).ok;
+  check(v("residential_units", 212, 2) && v("storeys", 28, 2) && v("rescission_days", 10, 3) && v("deposit_pct", 15, 4) && v("budget_total", 1804600, 5) && v("pet_limit", 2, 6), "AI reader: figures in unusual wording are accepted when quote and figure are word for word");
+  check(!v("residential_units", 28, 2) && !v("storeys", 212, 2) && !v("rescission_days", 7, 3) && !v("deposit_pct", 1, 4) && !v("budget_total", 1804, 5) && !v("pet_limit", 3, 6), "AI reader: a figure attached to the wrong thing, or not in the quote, is thrown out");
+  check(!verifyFact({ docId: "d", key: "storeys", value: 30, quote: "The building has 30 floors.", source: "model:test" }, doc).ok, "AI reader: a quote that isn't in the document is thrown out");
+  check(!verifyFact({ docId: "d", key: "residential_units", value: 212, quote: line(2) }, doc).ok, "AI reader: the looser check applies only to the AI's proposals, never to the built-in reader");
+}
+
 // Device-key sign-off: signatures from a software authenticator that speaks WebAuthn.
 {
   const S = await import("./engine/signoff.mjs");

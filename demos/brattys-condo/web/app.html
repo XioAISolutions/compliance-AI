@@ -269,6 +269,7 @@
 .ez-date .d{min-width:9.5em}.ez-date .d b{display:block;font-size:1.1em}.ez-date .d small{color:#666}.ez-date p{margin:4px 0}
 .ez-warn{color:#8a4b00;font-weight:600}.ez-list{margin:4px 0 12px 1.1em;padding:0}.ez-list li{margin:4px 0}
 @media (max-width:560px){.ez-date{flex-direction:column;gap:4px}}
+.ai-tag{display:inline-block;font-size:.78em;font-weight:600;color:#3b2a8a;background:#ece8ff;border-radius:6px;padding:1px 6px;margin-left:4px}
 </style>
 </head>
 <body>
@@ -356,7 +357,7 @@ const CLEAN_DOCS = __CLEAN__;
 // PDFs are read in the browser with pdf.js, which loads from this same site the first time a PDF is opened.
 // Only on the hosted link: a saved copy opened from disk can't load it, and says so.
 const MODE = "__MODE__";
-const PDF_OK = MODE === "hosted" && /^https?:$/.test(location.protocol);
+const PDF_OK = (MODE === "hosted" || MODE === "server") && /^https?:$/.test(location.protocol);
 let pdfReader = PDF_OK ? async (bytes) => {
   const pdfjs = await import("/vendor/pdf.min.mjs");
   pdfjs.GlobalWorkerOptions.workerSrc = "/vendor/pdf.worker.min.mjs";
@@ -760,7 +761,7 @@ async function checkSignoff() {
 function useTypedNames() { keyMode = false; signed = { preparer: null, approver: null }; log_("signoff.typed", { reason: "Switched to typed names, not verified" }); }
 
 // ---------- key dates and the record of AI use ----------
-function recordCtx() { return { result, approval, decisions, audit: verifyAudit(log), blind: lastBlind, model: chatModel, readModel, network: NET, where: LOCAL_MODEL ? "machine" : MODE === "server" ? "office" : "browser", rejected: log.filter((e) => e.type === "fact.rejected").length }; }
+function recordCtx() { return { result, approval, decisions, audit: verifyAudit(log), blind: lastBlind, model: chatModel, readModel, network: NET, where: MODE === "server" ? "office" : LOCAL_MODEL ? "machine" : "browser", rejected: log.filter((e) => e.type === "fact.rejected").length }; }
 const lockedNote = () => `<p class="ez-why">${approval ? "Something changed since sign-off. Sign off again" : "Downloads unlock once two people sign off"} on the last screen.</p>`;
 function renderDates() {
   const kd = keyDates(docs), ok = unlocked();
@@ -1141,7 +1142,7 @@ function renderHow() {
     <h2>Where your documents go</h2>
     <div class="ez-sec"><h3>On this link</h3><ul>
       <li>The built-in checks run in your web browser. ${net ? `${LIVE ? "Open questions, selected document text, recent chat and review calls go to the configured AI model. " : ""}${VOICE ? "Read-aloud sends the words on screen to a voice service. " : ""}${MODEL_READ ? "You can also explicitly send a separate document’s extracted text to the RTX 4090." : "Files checked on their own stay in your browser."}` : "The page's own security settings stop it from sending anything anywhere."}</li>
-      <li>${MODEL_READ ? `A file you open is read in the browser. Choosing the AI reader sends its text ${LOCAL_MODEL ? "to this demo machine" : "through this hosted service to the RTX 4090"}.` : "A file you open is read in the browser; selected text is sent to the AI service only if included in a live question."}</li>
+      <li>${MODEL_READ ? `A file you open is read in the browser. Choosing the AI reader sends its text ${LOCAL_MODEL ? "to this demo machine" : "through this hosted service to the RTX 4090"}.` : LIVE ? "A file you open is read in the browser; selected text is sent to the AI service only if included in a live question." : "A file you open is read in this browser and never uploaded."}</li>
       <li>No sign-in and no tracking. When you close the tab, everything here is gone unless you downloaded it.</li>
       <li>The five documents are made up for this demonstration.</li></ul></div>
     <div class="ez-sec"><h3>In a private version for your firm (proposed)</h3><ul>
@@ -1164,12 +1165,13 @@ function renderOwn() {
   }
   const r = o.res, nf = r.figures;
   const at = (line) => pageOrLine(r.pages, line);
-  const groups = r.found.map((g) => `<li><span class="mk" aria-hidden="true">✓</span><div><b>${esc(g.label)}</b>${g.items.map((x) => `<div class="vals">${esc(x.display)}, ${at(x.line)}: “${esc(x.quote.length > 220 ? x.quote.slice(0, 217) + "…" : x.quote)}”</div>`).join("")}</div></li>`).join("");
+  const groups = r.found.map((g) => `<li><span class="mk" aria-hidden="true">✓</span><div><b>${esc(g.label)}</b>${g.items.map((x) => `<div class="vals">${esc(x.display)}, ${at(x.line)}: “${esc(x.quote.length > 220 ? x.quote.slice(0, 217) + "…" : x.quote)}”${x.by === "ai" ? ` <span class="ai-tag" title="${x.check === "figure-in-quote" ? "The AI found this. The quote is word for word in your file and the figure is written in it, next to what it describes." : "The AI found this, and the checker re-read the figure from the quote."}">read by the AI</span>` : ""}</div>`).join("")}</div></li>`).join("");
   const inner = r.findings.map((f) => `<li class="bad"><span class="mk" aria-hidden="true">!</span><div><b>${esc(f.authority ? `${f.label}: ${f.sources.map((s) => s.display).join(", ")}` : `${f.label} is stated differently in this document`)}</b><div class="vals">${f.authority ? `${esc(f.authority.citation)} gives 10 days. A lawyer confirms the current statute.` : f.sources.map((s) => `${esc(s.display)} on ${at(s.line)}`).join(" · ")}</div></div></li>`).join("");
   const repeated = r.found.filter((g) => new Set(g.items.map((x) => x.display)).size === 1 && g.items.length > 1).length;
   return `<div class="ez-count"><span>Your own document</span><span class="ez-chip">${nf} ${nf === 1 ? "figure" : "figures"} found</span></div>
     <h2 class="ez-in">What I read in ${esc(o.name)}</h2>
     <p class="lead">${r.pages ? `A PDF of ${r.pages.length} ${r.pages.length === 1 ? "page" : "pages"}` : `${r.lines} lines`}, ${r.words.toLocaleString("en-CA")} words. ${nf ? `I found ${nf} ${nf === 1 ? "figure" : "figures"} of ${r.found.length} ${r.found.length === 1 ? "kind" : "kinds"}, each quoted from its line.` : "I didn't find any of the figures I compare in it."}</p>
+    ${r.ai ? `<p class="ez-done">The AI proposed ${r.ai.proposed} ${r.ai.proposed === 1 ? "figure" : "figures"}. ${r.ai.accepted ? `${r.ai.accepted} that the built-in reader missed passed the word-for-word check and are marked "read by the AI".` : "None added anything the built-in reader hadn't found."}${r.ai.rejected.length ? ` ${r.ai.rejected.length} ${r.ai.rejected.length === 1 ? "was" : "were"} thrown out because the quote or the figure wasn't in your file.` : ""}</p>` : ""}
     ${nf ? `<ul class="ez-rules">${groups}</ul>` : ""}
     <h2>Checks inside this document</h2>
     <ul class="ez-rules">${inner}${!r.findings.length ? `<li><span class="mk" aria-hidden="true">✓</span><div><b>${repeated ? `Where a figure appears more than once, it's the same every time (${repeated} ${repeated === 1 ? "kind" : "kinds"}).` : "No figure I found appears twice with different values."}</b>${r.found.some((g) => g.key === "rescission_days") ? `<div class="vals">The rescission period matches the 10 days in the statute.</div>` : ""}</div></li>` : ""}
@@ -1177,7 +1179,7 @@ function renderOwn() {
       ${r.defined ? `<li class="${r.unusedTerms.length ? "miss" : ""}"><span class="mk" aria-hidden="true">${r.unusedTerms.length ? "?" : "✓"}</span><div><b>${r.unusedTerms.length ? `${r.unusedTerms.length} of ${r.defined} defined terms are never used` : `All ${r.defined} defined terms are used`}</b>${r.unusedTerms.map((x) => `<div class="vals">${esc(x.term)}, defined on ${at(x.line)}</div>`).join("")}</div></li>` : ""}</ul>
     ${r.missing.length ? `<div class="ez-why"><b>Not found in this file:</b> ${esc(r.missing.join(", "))}. That means not checked, not that it agrees. ${MODEL_READ ? "You can ask the local AI to look for additional figures, each subject to the same word-for-word check." : "On your firm’s computer, an AI model would look for other wording, and each figure would pass the same word-for-word check."}</div>` : ""}
     <p class="muted">Nothing from this file was added to the Maple Ridge review, and nothing was kept after you leave this screen.${r.pages ? " The PDF was read in this browser; the PDF reader loads from this site." : ""}</p>
-    ${MODEL_READ ? `<div class="ez-act"><button class="ez-big ez-go" data-ez="own-model" ${o.busy ? "disabled" : ""}>${o.busy ? "Local AI is reading…" : "Read with the local AI"}<small>${LOCAL_MODEL ? "Sends this file's extracted text to the demo's RTX 4090." : "Sends this file's extracted text through this hosted service to the RTX 4090."} Only checked quotes are used.</small></button>${o.modelMsg ? `<p class="ez-why" role="status">${esc(o.modelMsg)}</p>` : ""}</div>` : ""}
+    ${MODEL_READ ? `<div class="ez-act"><button class="ez-big ez-go" data-ez="own-model" ${o.busy ? "disabled" : ""}>${o.busy ? "Local AI is reading…" : "Read with the local AI"}<small>${MODE === "server" ? "Sends this file's text to the AI model on this computer, nowhere else." : LOCAL_MODEL ? "Sends this file's extracted text to the demo's RTX 4090." : "Sends this file's extracted text through this hosted service to the RTX 4090."} Only checked quotes are used.</small></button>${o.modelMsg ? `<p class="ez-why" role="status">${esc(o.modelMsg)}</p>` : ""}</div>` : ""}
     <div class="ez-act"><button class="ez-big ez-go" data-ez="own-open">Open another file</button><button class="ez-big ez-alt" data-ez="own-back">Go back</button></div>`;
 }
 $("own-file").addEventListener("change", async () => {
@@ -1704,7 +1706,7 @@ $("limit-grace").textContent = LIVE
 $("limit-net").textContent = NET
   ? "This page talks only to its own server. " + (LIVE ? "Open questions, selected document text and recent review context are sent to the configured AI model. " : "") + (MODEL_READ ? `Choosing the separate document AI reader sends its extracted text ${LOCAL_MODEL ? "to this demo machine" : "through the hosted service to the RTX 4090"}. ` : "") + (VOICE ? "Voice sends words on screen to a voice service." : "")
   : "This page is blocked from sending anything anywhere. Edits and files you drop in are read in your browser and never leave it.";
-if (MODE === "server") $("sub").textContent = "AI, not a person. Runs on this computer.";
+if (MODE === "server") { $("sub").textContent = "AI, not a person. Runs on this computer."; fetch("/api/status").then((r) => r.json()).then((st) => { $("sub").textContent = st.ready ? `AI, not a person. Runs on this computer with ${st.model}.` : `AI, not a person. Runs on this computer. The AI model isn't ready: ${st.why}.`; }).catch(() => {}); }
 run("opened");
 show(isPhone() ? "grace" : "issues");
 const o = opening(result);

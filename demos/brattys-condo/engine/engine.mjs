@@ -213,7 +213,71 @@ export function verifyFact(fact, docs) {
     if (reread !== fact.value) return fail(`claims ${displayValue(type.kind, fact.value)} but the quote says ${displayValue(type.kind, reread)}`);
     return { ok: true, fact: { ...fact, line: lineOf(doc.text, at), docTitle: docTitle(doc) } };
   }
+  // A fact proposed by an AI reader in wording the fixed patterns don't know is still accepted
+  // when the quote is word for word in the document AND the claimed figure is written in that quote.
+  // It is marked, so the lawyer can see which figures the checker re-read itself and which it matched.
+  if (String(fact.source || "").startsWith("model:") && valueInQuote(type.kind, fact.value, fact.quote) && quoteMentions(type, fact.quote, fact.value)) {
+    return { ok: true, fact: { ...fact, line: lineOf(doc.text, at), docTitle: docTitle(doc), check: "figure-in-quote" } };
+  }
   return fail(`quote does not state the ${type.label.toLowerCase()}`);
+}
+
+// Spelled-out whole numbers up to 9,999, the way agreements write them ("two hundred and twelve").
+const ONES = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+const TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+export function numberWords(n) {
+  if (!Number.isInteger(n) || n < 0 || n > 9999) return [];
+  const under100 = (x) => x < 20 ? [ONES[x]] : x % 10 ? [`${TENS[Math.floor(x / 10)]}-${ONES[x % 10]}`, `${TENS[Math.floor(x / 10)]} ${ONES[x % 10]}`] : [TENS[x / 10]];
+  const under1000 = (x) => {
+    if (x < 100) return under100(x);
+    const h = `${ONES[Math.floor(x / 100)]} hundred`, r = x % 100;
+    return r ? under100(r).flatMap((w) => [`${h} and ${w}`, `${h} ${w}`]) : [h];
+  };
+  if (n < 1000) return under1000(n);
+  const th = `${ONES[Math.floor(n / 1000)]} thousand`, r = n % 1000;
+  return r ? under1000(r).flatMap((w) => [`${th} ${w}`, `${th} and ${w}`]) : [th];
+}
+const MONTH_NAMES = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+// Every place the figure is written in the quote, as [start, end] positions.
+export function valuePositions(kind, value, quote) {
+  const q = String(quote).toLowerCase().replace(/\s+/g, " "), out = [];
+  const find = (needle, re) => { if (!needle && !re) return; const rx = re || new RegExp(needle.replace(/[.$()*+?[\]\\^|{}]/g, "\\$&"), "g"); let m; while ((m = rx.exec(q))) out.push([m.index, m.index + m[0].length]); };
+  if (kind === "date") {
+    const m = String(value).match(/^(\d{4})-(\d{2})-(\d{2})$/); if (!m) return out;
+    const [y, mo, d] = [m[1], MONTH_NAMES[+m[2] - 1], String(+m[3])];
+    const sfx = { 1: "st", 2: "nd", 3: "rd", 21: "st", 22: "nd", 23: "rd", 31: "st" }[+d] || "th";
+    [`${mo} ${d}, ${y}`, `${mo} ${d} ${y}`, `${d} ${mo} ${y}`, `${d} ${mo}, ${y}`, `${d}${sfx} day of ${mo}, ${y}`, `${d}${sfx} day of ${mo} ${y}`, `${y}-${m[2]}-${m[3]}`, `${mo} ${d}${sfx}, ${y}`].forEach((f) => find(f));
+    return out;
+  }
+  const n = Number(value); if (!Number.isFinite(n)) return out;
+  const [i, f] = String(n).split("."); const g = i.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  const nums = f ? [`${g}.${f}`, `${i}.${f}`] : [g, i];
+  for (const t of nums) find(null, new RegExp(`(?<![\\d.,])${t.replace(/[.,]/g, "\\$&")}(?:\\.00)?(?![\\d]|,\\d)`, "g"));
+  if (Number.isInteger(n)) for (const w of numberWords(n)) find(null, new RegExp(`\\b${w}\\b`, "g"));
+  return out;
+}
+export function valueInQuote(kind, value, quote) {
+  const q = String(quote).toLowerCase(), pos = valuePositions(kind, value, quote);
+  if (!pos.length) return false;
+  if (kind === "money") return /\$|dollars/.test(q);
+  if (kind === "percent") return pos.some(([, e]) => /^\s*(%|per ?cent)/.test(q.replace(/\s+/g, " ").slice(e)));
+  return true;
+}
+// The figure has to be about the right thing: a word naming the fact must sit next to it.
+// Counts come before their noun ("212 homes", "28 floors"); other figures may sit either side.
+const FACT_WORDS = {
+  residential_units: /\b(residential|dwelling|units?|suites?|homes?)\b/g, parking_units: /\bparking\b/g, storage_units: /\b(storage|lockers?)\b/g, visitor_parking: /\bvisitor/g,
+  storeys: /\b(storeys?|stories|floors?)\b/g, budget_total: /\b(common expenses|budget)/g, reserve_contribution: /\breserve/g, shared_facilities_pct: /\bshared/g,
+  occupancy_first: /\bfirst tentative\b|\boccupancy\b/g, occupancy_outside: /\boutside\b/g, deposit_pct: /\bdeposits?\b/g, rescission_days: /\b(rescind|rescission|cooling|cancel)/g,
+  pet_limit: /\bpets?\b/g, min_lease_months: /\b(lease|leasing|rent)/g, unit_fee: /\bcommon expenses|\bfees?\b|\bper month\b/g, unit_proportion: /\bproportion|\bshare\b/g,
+};
+function quoteMentions(type, quote, value) {
+  const re = FACT_WORDS[type.key]; if (!re) return true;
+  const q = String(quote).toLowerCase().replace(/\s+/g, " "), pos = valuePositions(type.kind, value, quote);
+  const words = [...q.matchAll(re)].map((m) => [m.index, m.index + m[0].length]);
+  const otherNumber = (a, b) => /\d/.test(q.slice(a, b));
+  if (type.kind === "count") return pos.some(([, e]) => words.some(([s]) => s >= e && s - e <= 30 && !otherNumber(e, s)));
+  return pos.some(([ps, pe]) => words.some(([s, e]) => (s >= pe ? s - pe : ps - e) <= 60 && !otherNumber(Math.min(pe, e), Math.max(ps, s))));
 }
 
 // ---------------------------------------------------------------------------
@@ -851,17 +915,21 @@ export function scoreBlind(planted, result) {
 // quoted from its line), what was not found, and the checks that make sense
 // inside one document. Nothing is compared against the sample package.
 // ---------------------------------------------------------------------------
-export function readOwnDocument(text, name = "your document", proposedFacts = []) {
+export function readOwnDocument(text, name = "your document", proposed = []) {
   const raw = String(text);
   const body = /^# /.test(raw.split("\n")[0]) ? raw : `# ${String(name).replace(/\.[a-z0-9]+$/i, "")}\n\n${raw}`;
   const doc = { id: "own", text: body };
-  const facts = [...extractReference([doc]), ...proposedFacts].map((f) => verifyFact(f, [doc])).filter((r) => r.ok).map((r) => r.fact);
+  const ref = extractReference([doc]).map((f) => verifyFact(f, [doc])).filter((r) => r.ok).map((r) => r.fact);
+  const refKeys = new Set(ref.map((f) => `${f.key}|${f.line}|${f.value}`));
+  const checked = proposed.map((f) => verifyFact({ ...f, docId: "own" }, [doc]));
+  const ai = checked.filter((r) => r.ok).map((r) => r.fact).filter((f) => !refKeys.has(`${f.key}|${f.line}|${f.value}`));
+  const facts = [...ref, ...ai];
   const { findings, passed } = compare(facts, [doc]);
   const kinds = FACT_TYPES.filter((t) => !t.single);
   const found = kinds.map((t) => {
     const list = facts.filter((f) => f.key.split(":")[0] === t.key);
     const seen = new Set();
-    return { key: t.key, label: t.label, items: list.filter((f) => { const k = `${f.line}|${f.value}|${f.key}`; if (seen.has(k)) return false; seen.add(k); return true; }).map((f) => ({ line: f.line, quote: f.quote, display: displayValue(t.kind, f.value) + (f.key.includes(":") ? ` (Unit ${f.key.split(":")[1]})` : "") })) };
+    return { key: t.key, label: t.label, items: list.filter((f) => { const k = `${f.line}|${f.value}|${f.key}`; if (seen.has(k)) return false; seen.add(k); return true; }).map((f) => ({ line: f.line, quote: f.quote, display: displayValue(t.kind, f.value) + (f.key.includes(":") ? ` (Unit ${f.key.split(":")[1]})` : ""), by: String(f.source || "").startsWith("model:") ? "ai" : "rules", check: f.check || "re-read" })) };
   }).filter((x) => x.items.length);
   const missing = kinds.filter((t) => !found.some((x) => x.key === t.key)).map((t) => t.label);
   const terms = runTermsCheck([doc]);
@@ -874,5 +942,6 @@ export function readOwnDocument(text, name = "your document", proposedFacts = []
     found, missing, figures: found.reduce((a, x) => a + x.items.length, 0),
     findings, arithmetic: passed.filter((p) => /adds up/.test(p.label)),
     unusedTerms: terms.items.filter((x) => x.kind === "unused").map(fix), defined: terms.defined,
+    ai: proposed.length ? { proposed: proposed.length, accepted: ai.length, rejected: checked.filter((r) => !r.ok).map((r) => ({ quote: String(r.fact.quote || "").slice(0, 160), reason: r.reason })) } : null,
   };
 }

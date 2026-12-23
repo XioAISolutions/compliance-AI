@@ -29,7 +29,7 @@ The eval checks: 12/12 caught with no extras; every quote verbatim; zero finding
 ## Run it
 
 - **Sendable file (no install):** `node scripts/build-sendable.mjs` writes `dist/maple-ridge-demo.html`. It opens offline in any modern browser and uses the built-in reader.
-- **On the 4090 box:** run `scripts/setup-4090.sh` (Linux) or `scripts/setup-4090.ps1` (Windows) once with internet, then `MODEL=qwen3.8:27b node server.mjs` and open http://127.0.0.1:8790. The "Read with the local AI model" button sends the documents to Ollama on the same machine. Model facts and built-in facts both pass the same word-for-word check.
+- **On the 4090 box (one step):** `bash scripts/start-4090.sh` (Linux) or `powershell -ExecutionPolicy Bypass -File scripts\start-4090.ps1` (Windows). It checks Node and Ollama, starts Ollama on 127.0.0.1 only, downloads `qwen3.8:27b` the first time, runs the eval through the model, starts Grace at http://127.0.0.1:8790 and opens it. Needs Node 22+ and Ollama installed first. `scripts/setup-4090.*` remain for a one-time setup without starting the server.
 
 ## Five-minute walkthrough for the partner
 
@@ -265,3 +265,27 @@ the sealed-record and blind-test results, and how the review lines up with the L
 existing duties (competence, confidentiality, supervision), plus one optional sentence for telling the
 client. The LSO has said its existing rules apply to generative AI rather than adding AI-specific rules;
 section numbers in the record should be confirmed by counsel. Downloads as Word after sign-off.
+
+### Private Grace on the firm's computer (the AI reader)
+
+`server.mjs` serves the same page on 127.0.0.1 only, with a local model behind it (Ollama or any
+OpenAI-compatible server on the same machine; `engine/llm-extract.mjs` refuses any other address).
+What the model adds:
+
+- **Reads any wording.** In "Try one of your own documents", "Read with the local AI" sends the file's
+  text to the local model, which proposes figures. Each is accepted only if its quote is word for word in the file, the figure is written
+  in that quote, and it sits next to the word it describes ("two hundred and twelve homes", "28 floors",
+  "15 per cent"). A figure attached to the wrong thing, or a quote that isn't in the file, is thrown out and
+  counted on screen. Figures the AI found are tagged "read by the AI". Long documents are read in pieces of
+  whole lines (about 12,000 characters each), so every quote stays a full line.
+- **Open questions.** Grace answers with the local model , with the same rules and
+  the same word-for-word quote check as the hosted version (`askLocal` in `engine/live.mjs`).
+- **Status.** The page asks `/api/status` and says whether the model is running; without it, everything
+  still works with the built-in reader. One model job runs at a time. The API shapes match the hosted
+  link's private-GPU mode (`/api/read`, `/api/grace`), so the same page serves both.
+
+Test without a GPU: `node scripts/mock-model.mjs` (port 11999), then
+`MODEL_BASE_URL=http://127.0.0.1:11999/v1 node server.mjs` or `node eval.mjs --model qwen3.8:27b` with the
+same variable. The stand-in model answers like a model, including some figures in wording the built-in
+reader doesn't know and one invented fact per document for the check to reject. It proves the plumbing,
+not the real model's accuracy: run `start-4090` for that.

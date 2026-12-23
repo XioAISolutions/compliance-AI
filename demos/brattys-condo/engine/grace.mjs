@@ -137,7 +137,10 @@ export function ask(question, state) {
     };
   }
 
-  if (/fix list|fix.?it list|correction|drafting|letter|requisition|draft|write to|email the|reply to the|developer'?s? (lawyer|counsel|solicitor)/.test(q)) {
+  // With a live model on, an open question that merely mentions the drafting team or a correction
+  // ("which parking count should the drafting team trust?") goes to the model, not to the fix list.
+  const openQuestion = state.live && (/\?\s*$/.test(q) || /^\s*(which|why|what|how|should|is|are|does|do|can|could|would|who|when|where)\b/.test(q)) && !/\b(show|open|see|draft|write|make|prepare|give me|download|send)\b/.test(q);
+  if (!openQuestion && /fix list|fix.?it list|correction|drafting|letter|requisition|draft|write to|email the|reply to the|developer'?s? (lawyer|counsel|solicitor)/.test(q)) {
     const letter = requisitionLetter(result, approval, decisions);
     const p = progress(result, decisions);
     return {

@@ -206,6 +206,21 @@ Downloads unlock only when two different people are named: the person who prepar
 lawyer who approves it. The preparer can't approve their own review. Both names go into the activity
 record, the memo, the fix list, the change list, the print pack and the Excel sign-off sheet.
 
+Where the browser supports it, each person signs with their own device key (a WebAuthn passkey: Face ID,
+Touch ID, Windows Hello or a security key) instead of typing a name (`engine/signoff.mjs`). The first
+press sets up that person's key on the device; the next press signs. Each signature covers the person's
+name, their role, the report fingerprint and a fingerprint of the lawyer's calls, and requires the
+device to confirm who is signing (user verification). The page checks both signatures before it
+unlocks the downloads, a "Check the signatures" button re-checks them, and the Excel sign-off sheet
+carries each public key, signed data and signature so they can be checked again later. Changing any
+call after sign-off breaks the signatures and locks the downloads. Nothing is sent to a server: the
+private key never leaves the device, and the page keeps only the public half, in this browser.
+
+Limits: on the demo link anyone can set up a key under any name, so a key proves a distinct person
+and device signed, not who that person is. In the firm's version each key is registered against the
+lawyer's firm login. Where the browser has no device key (or the page runs from a saved file), typed
+names remain available and every record marks them as not verified.
+
 ### How Grace works, and where documents go
 
 One screen shows Grace directing the five checks (agreement across documents, firm checklist, defined

@@ -263,6 +263,7 @@
   .ez-limits { padding-left:1.1em; margin:6px 0 } .ez-limits li { margin:6px 0 }
   .ez-mode { background:none; border:1px solid rgba(255,255,255,.55); color:#fff; border-radius:8px; padding:8px 12px; font-size:14px; cursor:pointer; white-space:nowrap }
   @media (max-width:820px) { .ez { padding:20px 16px 50px } #easy { font-size:19px } body.big #easy { font-size:22px } }
+.ok-tick{color:var(--ok,#0a7a4a);font-weight:600;font-size:.85em;margin-left:6px}
 </style>
 </head>
 <body>
@@ -387,7 +388,7 @@ function highlight(quote, key) {
 }
 const quoteBtn = (docId, line, quote, key) => `<button class="q" data-doc="${esc(docId)}" data-line="${line}"><small>${esc(docName(docId))}, line ${line}</small><span>${highlight(quote, key)}</span></button>`;
 
-const LABEL = { "check.run": "Check run", "report.approved": "Report approved", "fact.rejected": "Made-up quote rejected", "document.edited": "Document edited", "document.imported": "Own file read in this browser", "item.decided": "Lawyer's call", "export.downloaded": "Exported", "export.copied": "Copied", "grace.live": "Grace answered with checked quotes", "model.read": "Local AI read the documents", "checklist.changed": "Firm checklist changed", "checklist.saved": "Firm checklist downloaded", "checklist.loaded": "Firm checklist opened from a file", "version.compared": "Revised version compared", "version.used": "Revised version used in the review", "change.called": "Lawyer's call on a change", "blind.test": "Blind test on a clean copy", "report.prepared": "Review prepared", "document.read": "Own document read on its own" };
+const LABEL = { "check.run": "Check run", "report.approved": "Report approved", "fact.rejected": "Made-up quote rejected", "document.edited": "Document edited", "document.imported": "Own file read in this browser", "item.decided": "Lawyer's call", "export.downloaded": "Exported", "export.copied": "Copied", "grace.live": "Grace answered with checked quotes", "model.read": "Local AI read the documents", "checklist.changed": "Firm checklist changed", "checklist.saved": "Firm checklist downloaded", "checklist.loaded": "Firm checklist opened from a file", "version.compared": "Revised version compared", "version.used": "Revised version used in the review", "change.called": "Lawyer's call on a change", "blind.test": "Blind test on a clean copy", "report.prepared": "Review prepared", "document.read": "Own document read on its own", "key.registered": "Device key set up", "report.signed": "Signed with a device key", "signoff.typed": "Typed names chosen (not verified)", "signoff.checked": "Signatures checked" };
 function log_(type, data) { appendAudit(log, type, data); renderAudit(); if (MODE === "server") fetch("/api/audit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(log[log.length - 1]) }).catch(() => {}); }
 function renderAudit() {
   const v = verifyAudit(log);
@@ -656,13 +657,14 @@ function setPreparer(name) {
   name = String(name || "").trim().slice(0, 60); if (!name || name === preparer) return !!name;
   preparer = name; log_("report.prepared", { reason: `Prepared by ${name}` }); return true;
 }
-function approveAs(name, prep) {
+function approveAs(name, prep, sigs) {
   name = String(name || "").trim(); approveError = ""; if (!name) return false;
+  if (keyMode && !sigs) { approveError = "Each person signs with their own device key. Use the sign-off buttons."; if (!document.body.classList.contains("easy")) { graceSay({ text: "Sign-off now needs each lawyer's own device key (Face ID, Touch ID, Windows Hello or a security key), so nobody can sign in someone else's name. I've opened the sign-off for you." }); openSheet(); } return false; }
   if (prep !== undefined && String(prep).trim()) setPreparer(prep);
   if (!preparer) { approveError = "First enter the name of the person who prepared the review. A different lawyer then approves it."; if (!document.body.classList.contains("easy")) graceSay({ text: approveError + " You can type: prepared by, then their name." }); return false; }
   if (sameName(name, preparer)) { approveError = `${preparer} prepared this review, so a different lawyer has to approve it.`; if (!document.body.classList.contains("easy")) graceSay({ text: approveError }); return false; }
-  approval = { reviewer: name, preparedBy: preparer, ts: new Date().toISOString(), reportHash: reportHash(result), decisions: JSON.stringify(decisions) };
-  log_("report.approved", { reviewer: name, preparedBy: preparer, reportHash: approval.reportHash });
+  approval = { reviewer: name, preparedBy: preparer, ts: new Date().toISOString(), reportHash: reportHash(result), decisions: JSON.stringify(decisions), method: sigs ? "device" : "typed", ...(sigs ? { signatures: sigs } : {}) };
+  log_("report.approved", { reviewer: name, preparedBy: preparer, reportHash: approval.reportHash, method: sigs ? `device keys ${sigs.preparer.print} and ${sigs.approver.print}` : "typed names, not verified" });
   $("reviewer").value = name;
   document.querySelectorAll("#chat .approve").forEach((x) => x.remove());
   renderProgress(); renderSheet();
@@ -670,6 +672,73 @@ function approveAs(name, prep) {
   graceSay({ kind: "approved", text: `Prepared by ${preparer} and approved by ${name}. The fix list, note to the developer, memo, issues register and review pack are built from this exact report${p.decided ? ` and your ${p.decided} calls` : ""}, and they're ready to download. If anything changes, I'll lock them again until it's re-approved.`, exports: true });
   return true;
 }
+
+// Sign-off with each lawyer's own device key (WebAuthn passkey). The key stays on the device;
+// this page keeps only its public half, in this browser. Nothing is sent anywhere.
+const KEYS_LS = "grace-demo-keys";
+const KEY_OK = typeof PublicKeyCredential !== "undefined" && !!navigator.credentials && window.isSecureContext && /^https?:$/.test(location.protocol);
+let keyMode = KEY_OK, signed = { preparer: null, approver: null }, signMsg = "", signBusy = false, signNames = { preparer: "", approver: "" };
+const savedKeys = () => { try { return JSON.parse(localStorage.getItem(KEYS_LS) || "[]"); } catch { return []; } };
+const keyFor = (name) => savedKeys().find((k) => sameName(k.name, name));
+const ROLE_WORD = { preparer: "prepared", approver: "approved" };
+function signedNow(role) { const s = signed[role]; return s && s.reportHash === reportHash(result) && s.decisions === JSON.stringify(decisions) ? s : null; }
+function signPlan(prep, appr) {
+  prep = String(prep || "").trim(); appr = String(appr || "").trim();
+  if (!prep) return { err: "First enter the name of the person who prepared the review." };
+  if (!appr) return signedNow("preparer") ? { err: "Now enter the name of the lawyer who approves it." } : { role: "preparer", name: prep, setup: !keyFor(prep) };
+  if (sameName(prep, appr)) return { err: `${prep} prepared this review, so a different lawyer has to approve it.` };
+  if (!signedNow("preparer") || !sameName(signedNow("preparer").name, prep)) return { role: "preparer", name: prep, setup: !keyFor(prep) };
+  return { role: "approver", name: appr, setup: !keyFor(appr) };
+}
+function signLabel(prep, appr) {
+  const pl = signPlan(prep, appr); if (pl.err || !pl.role) return KEY_OK ? "Sign with my device key" : "Approve";
+  return pl.setup ? `Set up ${pl.name}'s device key` : `${pl.name}: sign as the one who ${ROLE_WORD[pl.role]} it`;
+}
+async function registerKey(name) {
+  const cred = await navigator.credentials.create({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { name: "Grace demo: Maple Ridge Towers" }, user: { id: crypto.getRandomValues(new Uint8Array(16)), name, displayName: name }, pubKeyCredParams: KEY_ALGS.map((alg) => ({ type: "public-key", alg })), authenticatorSelection: { userVerification: "required", residentKey: "discouraged" }, attestation: "none", timeout: 120000 } });
+  const pub = cred.response.getPublicKey ? cred.response.getPublicKey() : null;
+  if (!pub) throw Object.assign(new Error("no public key"), { name: "NoPublicKey" });
+  const spki = b64u(pub), k = { name, credId: b64u(cred.rawId), spki, alg: cred.response.getPublicKeyAlgorithm(), print: keyPrint(spki), created: new Date().toISOString() };
+  try { localStorage.setItem(KEYS_LS, JSON.stringify([...savedKeys().filter((x) => !sameName(x.name, name)), k])); } catch {}
+  log_("key.registered", { reason: `${name} set up a device key`, key: k.print });
+  return k;
+}
+async function signWithKey(role, name) {
+  const k = keyFor(name), stmt = signoffStatement({ role, name, reportHash: reportHash(result), decisions: JSON.stringify(decisions) });
+  const other = role === "approver" ? signedNow("preparer") : null;
+  if (other && other.credId === k.credId) return { err: `That's the key ${other.name} just used. ${name} signs with their own key.` };
+  const a = await navigator.credentials.get({ publicKey: { challenge: signoffChallenge(stmt), allowCredentials: [{ type: "public-key", id: unb64u(k.credId) }], userVerification: "required", timeout: 120000 } });
+  const sig = { role, name, credId: k.credId, spki: k.spki, alg: k.alg, print: k.print, clientDataJSON: b64u(a.response.clientDataJSON), authenticatorData: b64u(a.response.authenticatorData), signature: b64u(a.response.signature), statement: stmt, reportHash: reportHash(result), decisions: JSON.stringify(decisions), ts: new Date().toISOString() };
+  const chk = await checkSignature(sig, stmt, { origin: location.origin, rpId: location.hostname });
+  if (!chk.ok) return { err: `I couldn't accept that signature: ${chk.why}.` };
+  signed[role] = sig; log_(role === "preparer" ? "report.prepared" : "report.signed", { reason: `${name} signed with device key`, key: k.print });
+  if (role === "preparer") setPreparer(name);
+  return { ok: true };
+}
+// One press = one step, because a browser only opens Face ID or Touch ID right after a press.
+async function signStep(prep, appr) {
+  if (signBusy) return { msg: "" }; signNames = { preparer: String(prep || "").trim(), approver: String(appr || "").trim() };
+  const pl = signPlan(prep, appr); if (pl.err) return { err: pl.err };
+  signBusy = true;
+  try {
+    if (pl.setup) { await registerKey(pl.name); return { msg: `${pl.name}'s device key is set up on this device. Press the button again so ${pl.name} can sign.` }; }
+    const r = await signWithKey(pl.role, pl.name); if (r.err) return r;
+    if (pl.role === "preparer") return { msg: `${pl.name} signed. ${signNames.approver ? `Now ${signNames.approver} signs to approve it.` : "Now enter the name of the lawyer who approves it."}` };
+    const okd = approveAs(signedNow("approver").name, signedNow("preparer").name, { preparer: signedNow("preparer"), approver: signedNow("approver") });
+    return okd ? { done: true, msg: "" } : { err: approveError };
+  } catch (e) {
+    if (e && e.name === "NotAllowedError") return { err: "The device didn't sign: it was cancelled, it timed out, or this browser blocked it. Press the button to try again." };
+    if (e && e.name === "NoPublicKey") return { err: "This browser can't use device keys for this. You can use typed names instead, marked as not verified." };
+    return { err: "The device key didn't work in this browser. Press the button to try again, or use typed names, marked as not verified." };
+  } finally { signBusy = false; }
+}
+async function checkSignoff() {
+  if (!approval || approval.method !== "device") return null;
+  const out = {};
+  for (const role of ["preparer", "approver"]) { const s = approval.signatures[role]; const stmt = signoffStatement({ role, name: s.name, reportHash: reportHash(result), decisions: JSON.stringify(decisions) }); out[role] = await checkSignature(s, stmt, { origin: location.origin, rpId: location.hostname }); }
+  return out;
+}
+function useTypedNames() { keyMode = false; signed = { preparer: null, approver: null }; log_("signoff.typed", { reason: "Switched to typed names, not verified" }); }
 
 // ---------- exports ----------
 const WORD = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -694,12 +763,13 @@ function registerSheets() {
     { name: "Defined terms", columns: [{ header: "What", width: 30 }, { header: "Term", width: 30 }, { header: "Document", width: 30 }, { header: "Line", width: 6 }, { header: "Exact wording", width: 90 }], rows: ((result.terms || {}).items || []).map((x) => [x.kind === "undefined" ? "Used but not defined" : x.kind === "unused" ? "Defined but not used" : "Schedule not attached", x.term, docName(x.docId), x.line, x.quote]) },
     ...(lastCmp && lastCmp.res ? [{ name: "Revised version", columns: [{ header: "#", width: 5 }, { header: "Change", width: 18 }, { header: "What changed", width: 44 }, { header: "Before (line)", width: 8 }, { header: "Before", width: 70 }, { header: "Revised (line)", width: 8 }, { header: "Revised", width: 70 }, { header: "Lawyer's call", width: 16 }], rows: lastCmp.res.changes.map((x, i) => [i + 1, CHANGE_KIND[x.kind], changeName(x), x.before ? x.before.line : "", x.before ? x.before.text : "", x.after ? x.after.line : "", x.after ? x.after.text : "", lastCmp.calls[i] === "material" ? "Material" : lastCmp.calls[i] === "not" ? "Not material" : "Not decided"]) }] : []),
     { name: "Activity record", columns: [{ header: "#", width: 5 }, { header: "Time (UTC)", width: 22 }, { header: "What happened", width: 30 }, { header: "Detail", width: 60 }, { header: "Fingerprint", width: 70 }], rows: log.map((e) => [e.seq, e.ts, LABEL[e.type] || e.type, e.data ? Object.entries(e.data).filter(([k]) => k !== "reportHash").map(([k, v]) => `${k}: ${v}`).join("; ") : "", e.hash]) },
-    { name: "Sign-off", columns: [{ header: "Field", width: 24 }, { header: "Value", width: 80 }], rows: [["Prepared by", approval ? approval.preparedBy || "" : preparer], ["Approved by", approval ? approval.reviewer : ""], ["Approved at (UTC)", approval ? approval.ts : ""], ["Report fingerprint", reportHash(result)], ["Items", result.findings.length], ["Raise", p.raise], ["Note on file", p.note], ["Documents", "Fictional demonstration data: Maple Ridge Towers"]] },
+    { name: "Sign-off", columns: [{ header: "Field", width: 24 }, { header: "Value", width: 80 }], rows: [["Prepared by", approval ? approval.preparedBy || "" : preparer], ["Approved by", approval ? approval.reviewer : ""], ["Approved at (UTC)", approval ? approval.ts : ""], ["How they signed", approval ? signoffNote(approval) : ""], ...(approval && approval.method === "device" ? ["preparer", "approver"].flatMap((r) => { const g = approval.signatures[r]; return [[`${r === "preparer" ? "Preparer" : "Approver"} key`, g.print], [`${r === "preparer" ? "Preparer" : "Approver"} public key`, g.spki], [`${r === "preparer" ? "Preparer" : "Approver"} signed data`, g.authenticatorData + "." + g.clientDataJSON], [`${r === "preparer" ? "Preparer" : "Approver"} signature`, g.signature]]; }) : []), ["Report fingerprint", reportHash(result)], ["Items", result.findings.length], ["Raise", p.raise], ["Note on file", p.note], ["Documents", "Fictional demonstration data: Maple Ridge Towers"]] },
   ];
 }
 function renderSheet() {
   const ok = unlocked(); const st = $("ex-state");
-  if (ok) { st.className = "state okk"; st.textContent = `Prepared by ${approval.preparedBy}, approved by ${approval.reviewer}. Every export below is built from this exact report and your calls.`; }
+  if (ok) { st.className = "state okk"; st.textContent = `Prepared by ${approval.preparedBy}, approved by ${approval.reviewer}. ${signoffNote(approval)} Every export below is built from this exact report and your calls.`; }
+  if ($("approve")) $("approve").textContent = keyMode ? signLabel($("preparer").value, $("reviewer").value) : "Approve";
   else if (approval) { st.className = "state lock"; st.textContent = `Something changed after ${approval.reviewer} approved, so downloads are locked until a lawyer approves again. You can still read everything.`; }
   else { const p = progress(result, decisions); st.className = "state lock"; st.textContent = p.left && p.decided ? `Downloads unlock when two people sign off: whoever prepared it, and a different lawyer who approves. You've decided ${p.decided} of ${p.total} items. You can read everything now.` : "Downloads unlock when two people sign off: whoever prepared it, and a different lawyer who approves. You can read everything now."; }
   $("ex-changes-li").hidden = !(lastCmp && lastCmp.res);
@@ -790,7 +860,10 @@ $("export-btn").onclick = () => openSheet();
 $("sheet-close").onclick = () => { $("sheet").hidden = true; };
 $("sheet").addEventListener("click", (e) => { if (e.target === $("sheet")) $("sheet").hidden = true; });
 $("exlist").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) pick(b.dataset.ex); });
-$("approve").onclick = () => { if (!approveAs($("reviewer").value, $("preparer").value)) { $("ex-msg").textContent = approveError; (preparer ? $("reviewer") : $("preparer")).focus(); } else if (exKind) pick(exKind); };
+$("approve").onclick = async () => {
+  if (keyMode) { const r = await signStep($("preparer").value, $("reviewer").value); $("ex-msg").textContent = r.err || r.msg || ""; $("approve").textContent = signLabel($("preparer").value, $("reviewer").value); if (r.done && exKind) pick(exKind); return; }
+  if (!approveAs($("reviewer").value, $("preparer").value)) { $("ex-msg").textContent = approveError; (preparer ? $("reviewer") : $("preparer")).focus(); } else if (exKind) pick(exKind); };
+["preparer", "reviewer"].forEach((id) => $(id).addEventListener("input", () => { if (keyMode) $("approve").textContent = signLabel($("preparer").value, $("reviewer").value); }));
 $("ex-download").onclick = () => download(exKind);
 $("ex-copy").onclick = async () => { const t = $("ex-text").value; let ok = false; try { await navigator.clipboard.writeText(t); ok = true; } catch { $("ex-text").select(); try { ok = document.execCommand("copy"); } catch {} } $("ex-msg").textContent = ok ? "Copied." : "Select the text and copy it."; if (ok) toast("Copied"); if (ok && unlocked()) log_("export.copied", { reason: exKind }); };
 
@@ -1025,7 +1098,7 @@ function renderHow() {
       <li>The five documents are made up for this demonstration.</li></ul></div>
     <div class="ez-sec"><h3>In a private version for your firm (proposed)</h3><ul>
       <li>It would run on a computer in your office, with the AI model on that computer, so documents never leave your network.</li>
-      <li>The same checks, word-for-word quotes, two-person sign-off and sealed record as here.</li>
+      <li>The same checks, word-for-word quotes, two-person sign-off and sealed record as here, with each lawyer's device key tied to their firm login.</li>
       <li>Before anyone relies on it, the blind test is run on one of your own closed projects.</li>
       <li>Your firm decides who can use it.</li></ul></div>
     <div class="ez-act"><button class="ez-big ez-go" data-ez="blind">Test me blind</button><button class="ez-big ez-alt" data-ez="how-back">Go back</button></div>`;
@@ -1365,19 +1438,22 @@ function renderEasy() {
       ${p.left ? `<p class="ez-why">${p.left} still need your decision. <button class="ez-small" data-ez="first-open">Show me</button></p>` : ""}
       <p>Here is the start of the fix list I wrote for your drafting team:</p>
       <div class="ez-letter ez-in">${esc(requisitionLetter(result, approval, decisions).split("\n").slice(0, 40).join("\n"))}\n…</div>
-      ${ok ? `<div class="ez-done ez-in">Prepared by <b>${esc(approval.preparedBy)}</b>, approved by <b>${esc(approval.reviewer)}</b>. Your documents are ready.</div>
+      ${ok ? `<div class="ez-done ez-in">Prepared by <b>${esc(approval.preparedBy)}</b>, approved by <b>${esc(approval.reviewer)}</b>. Your documents are ready.<br><span class="muted">${esc(signoffNote(approval))}</span>${approval.method === "device" ? ` <button class="ez-small" data-ez="check-sigs">Check the signatures</button>` : ""}<span id="ez-sigcheck"></span></div>
         <button class="ez-big ez-go" data-ez="dl-letter">Download the fix list<small>Word document</small></button>
         <button class="ez-big ez-alt" data-ez="dl-pack">Print everything, or save it as a PDF</button>
         <button class="ez-big ez-alt" data-ez="dl-client">Download the note to the developer<small>Word document</small></button>
         <button class="ez-big ez-alt" data-ez="dl-register">Download the list of problems<small>Excel spreadsheet</small></button>
         ${lastCmp && lastCmp.res ? `<button class="ez-big ez-alt" data-ez="dl-changes">Download the change list for the revised version<small>Word document</small></button>` : ""}`
-      : `<p><b>${approval ? "Something changed since it was approved. Please approve again." : "Two people sign off: the person who prepared the review, and a different lawyer who approves it."}</b> Nothing can be downloaded until then.</p>
-        ${approveError ? `<p class="ez-why" role="alert">${esc(approveError)}</p>` : ""}
-        <label class="ez-lbl" for="ez-prep">Prepared by</label>
-        <input type="text" id="ez-prep" placeholder="Name of the person who prepared it" value="${esc(preparer)}" autocomplete="off">
+      : `<p><b>${approval ? "Something changed since it was approved. Please sign off again." : "Two people sign off: the person who prepared the review, and a different lawyer who approves it."}</b> Nothing can be downloaded until then.</p>
+        ${keyMode ? `<p class="muted">Each person signs with their own device key: Face ID, Touch ID, Windows Hello or a security key. The signature covers this exact report and these calls, and any later change shows. The key never leaves the device. On this demo link anyone can set up a key under any name; in the firm's own version each key is tied to the lawyer's firm login, so nobody can sign as someone else.</p>` : `<p class="ez-why">${KEY_OK ? "Typed names: anyone could type any name, so the record marks them as not verified." : "This browser can't use device keys here, so names are typed and the record marks them as not verified."}</p>`}
+        ${approveError ? `<p class="ez-why" role="alert">${esc(approveError)}</p>` : ""}${signMsg ? `<p class="ez-done" role="status">${esc(signMsg)}</p>` : ""}
+        <label class="ez-lbl" for="ez-prep">Prepared by${keyMode && signedNow("preparer") ? ` <span class="ok-tick">✓ signed, key ${esc(signedNow("preparer").print)}</span>` : ""}</label>
+        <input type="text" id="ez-prep" placeholder="Name of the person who prepared it" value="${esc(signNames.preparer || preparer)}" autocomplete="off">
         <label class="ez-lbl" for="ez-name">Approved by</label>
-        <input type="text" id="ez-name" placeholder="A different lawyer" autocomplete="name">
-        <button class="ez-big ez-go" data-ez="approve"${p.left ? " disabled" : ""}>Approve</button>`}
+        <input type="text" id="ez-name" placeholder="A different lawyer" value="${esc(signNames.approver)}" autocomplete="off">
+        ${keyMode ? `<button class="ez-big ez-go" data-ez="sign"${p.left ? " disabled" : ""}>${esc(signLabel(signNames.preparer || preparer, signNames.approver))}<small>Opens Face ID, Touch ID or Windows Hello</small></button>
+          <p><button class="ez-small" data-ez="typed">Can't use a device key here? Type names instead</button></p>`
+        : `<button class="ez-big ez-go" data-ez="approve"${p.left ? " disabled" : ""}>Approve</button>${KEY_OK ? `<p><button class="ez-small" data-ez="keys">Use device keys instead</button></p>` : ""}`}`}
       <p style="margin-top:18px"><button class="ez-small" data-ez="back">Go back</button><button class="ez-small" data-ez="restart">Start again</button><button class="ez-small" data-ez="trick">Try to trick Grace</button><button class="ez-small" data-ez="check">How can I check Grace's work?</button>${readBtn()}${SHAREABLE ? `<button class="ez-small" data-ez="share">Send this to a colleague</button>` : ""}</p>
       <p class="muted" id="ez-share-box"></p>`;
   }
@@ -1505,11 +1581,15 @@ $("easy").addEventListener("click", (e) => {
   if (a === "raise" || a === "note") return easyDecide(a);
   if (a === "share") return shareLink();
   if (a === "first-open") { const items = easyItems(); easyIdx = items.findIndex((f) => !decisions[f.key]); return renderEasy(); }
+  if (a === "sign") { const pv = $("ez-prep").value, av = $("ez-name").value; approveError = ""; signMsg = ""; signStep(pv, av).then((r) => { if (r.err) approveError = r.err; else signMsg = r.msg || ""; signNames = { preparer: pv, approver: av }; renderEasy(); }); return; }
+  if (a === "typed") { useTypedNames(); approveError = ""; signMsg = ""; return renderEasy(); }
+  if (a === "keys") { keyMode = true; approveError = ""; return renderEasy(); }
+  if (a === "check-sigs") { checkSignoff().then((r) => { const box = $("ez-sigcheck"); if (!box || !r) return; const line = (role, x) => `${role === "preparer" ? approval.preparedBy : approval.reviewer}: ${x.ok ? "signature checks out" : "does not check out, " + x.why}`; box.innerHTML = `<br><b>${esc(line("preparer", r.preparer))}.</b><br><b>${esc(line("approver", r.approver))}.</b>`; log_("signoff.checked", { reason: r.preparer.ok && r.approver.ok ? "Both signatures check out" : "A signature did not check out" }); }); return; }
   if (a === "approve") { const inp = $("ez-name"), pp = $("ez-prep"); if (!approveAs(inp.value, pp ? pp.value : undefined)) { const v = inp.value; renderEasy(); const n2 = $("ez-name"); if (n2) { n2.value = v; (preparer && !sameName(v, preparer) ? n2 : $("ez-prep")).focus(); } return; } return renderEasy(); }
   if (a.startsWith("dl-")) { download(a.slice(3)); return; }
   if (a === "ask") { stopReading(); readOn = false; const f = easyItems()[easyIdx]; setMode(false); show("grace"); bubble("u", esc(`Item ${f.number}: ${f.label}`)); graceSay(stepFor(result, decisions, f.key)); setTimeout(() => $("q").focus(), 50); }
 });
-document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "ez-name") { const pp = $("ez-prep"); if (approveAs(e.target.value, pp ? pp.value : undefined)) renderEasy(); } if (e.key === "Enter" && e.target.id === "ez-trick") trickCheck(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "ez-name") { if (keyMode) { const b = document.querySelector('[data-ez="sign"]'); if (b && !b.disabled) b.click(); return; } const pp = $("ez-prep"); if (approveAs(e.target.value, pp ? pp.value : undefined)) renderEasy(); } if (e.key === "Enter" && e.target.id === "ez-trick") trickCheck(); });
 $("mode-btn").onclick = () => { if (ezTrick) trickRestore(); ezSrc = null; ezCheck = false; ezRulesEdit = null; ezCompare = null; ezBlind = null; ezHow = false; ezOwn = null; stopReading(); readOn = false; setMode(!document.body.classList.contains("easy")); };
 
 // ---------- start ----------

@@ -721,6 +721,16 @@ export function verifyAudit(log) {
   return { ok: true, entries: log.length };
 }
 
+// One plain sentence on how the two people signed off.
+export function signoffNote(approval) {
+  if (!approval) return "";
+  if (approval.method === "device" && approval.signatures) {
+    const p = approval.signatures.preparer, a = approval.signatures.approver;
+    return `Both signed with their own device key (Face ID, Touch ID, Windows Hello or a security key): ${approval.preparedBy}, key ${p.print}; ${approval.reviewer}, key ${a.print}. Each signature covers this exact report and these calls.`;
+  }
+  return "Names were typed, not confirmed with a device key.";
+}
+
 export function canExport(result, approval) {
   return Boolean(approval && approval.reportHash === reportHash(result));
 }
@@ -731,6 +741,7 @@ export function memo(result, approval, decisions = {}) {
     `# Disclosure package review: ${result.findings.length} inconsistencies`,
     "",
     `${approval.preparedBy ? `Prepared by ${approval.preparedBy}. ` : ""}Approved by ${approval.reviewer} on ${approval.ts}. Report fingerprint ${approval.reportHash.slice(0, 16)}.`,
+    ...(approval.method ? [signoffNote(approval)] : []),
     "",
   ];
   for (const f of result.findings) {

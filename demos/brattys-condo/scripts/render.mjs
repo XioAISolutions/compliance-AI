@@ -7,7 +7,7 @@ const hosted0 = (m) => m === "hosted";
 
 export function render(mode, opts = {}) {
   const strip = (f) => readFileSync(`${root}engine/${f}`, "utf8").replace(/^import .*$/gm, "").replace(/^export /gm, "");
-  const engine = strip("engine.mjs") + "\n" + strip("grace.mjs") + "\n" + strip("exports.mjs") + "\n" + strip("importer.mjs");
+  const engine = strip("engine.mjs") + "\n" + strip("signoff.mjs") + "\n" + strip("grace.mjs") + "\n" + strip("exports.mjs") + "\n" + strip("importer.mjs");
   const docs = loadPackage(`${root}docs/maple-ridge`);
   const net = mode === "server" || (hosted0(mode) && (opts.live || opts.voice));
   const csp = net

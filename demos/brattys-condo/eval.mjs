@@ -205,5 +205,22 @@ check(!verifyAudit(log).ok && verifyAudit(log).brokenAt === 2, "Changing an old 
   check(o.findings.length === 1 && o.findings[0].key === "residential_units" && o.missing.includes("Number of parking units"), "Own document: a figure stated two ways is flagged; what wasn't found is listed as not checked");
 }
 
+// Device-key sign-off: signatures from a software authenticator that speaks WebAuthn.
+{
+  const S = await import("./engine/signoff.mjs");
+  const { makeAuthenticator } = await import("./scripts/test-authenticator.mjs");
+  const origin = "https://grace-condo-review.up.railway.app", rpId = "grace-condo-review.up.railway.app";
+  const A = makeAuthenticator({ origin, rpId });
+  const reg = await A.create({ publicKey: { challenge: new Uint8Array(32), user: { name: "Margaret Hall", id: new Uint8Array(8) } } });
+  const stmt = S.signoffStatement({ role: "approver", name: "Margaret Hall", reportHash: "ab".repeat(32), decisions: '{"a":"raise"}' });
+  const g = await A.get({ publicKey: { challenge: S.signoffChallenge(stmt), allowCredentials: [{ id: S.unb64u(reg.id) }] } });
+  const sig = { spki: S.b64u(reg.response.getPublicKey()), alg: -7, clientDataJSON: S.b64u(g.response.clientDataJSON), authenticatorData: S.b64u(g.response.authenticatorData), signature: S.b64u(g.response.signature) };
+  check((await S.checkSignature(sig, stmt, { origin, rpId })).ok, "Sign-off: a device-key signature over the report checks out");
+  const moved = S.signoffStatement({ role: "approver", name: "Margaret Hall", reportHash: "ab".repeat(32), decisions: '{"a":"note"}' });
+  check(!(await S.checkSignature(sig, moved, { origin, rpId })).ok, "Sign-off: a changed call breaks the signature");
+  check(!(await S.checkSignature(sig, S.signoffStatement({ role: "approver", name: "Daniel Okafor", reportHash: "ab".repeat(32), decisions: '{"a":"raise"}' }), { origin, rpId })).ok, "Sign-off: the signature can't be reused under another name");
+  check(!(await S.checkSignature(sig, stmt, { origin: "https://example.com", rpId })).ok, "Sign-off: a signature made on another site is refused");
+}
+
 console.log(`\n${failures === 0 ? "ALL CHECKS PASSED" : `${failures} CHECK(S) FAILED`}`);
 process.exit(failures ? 1 : 0);

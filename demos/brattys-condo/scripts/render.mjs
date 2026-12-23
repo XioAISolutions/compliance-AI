@@ -13,12 +13,14 @@ export function render(mode, opts = {}) {
   const csp = net
     ? "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:; media-src blob: data:; form-action 'none'; base-uri 'none'"
     : "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:; media-src blob: data:; form-action 'none'; base-uri 'none'";
-  const limit = mode === "server"
+  const limit = opts.modelRead
+    ? "The demo uses its built-in pattern reader. You can explicitly ask the RTX 4090 model to read a separate document or answer open questions. Its facts and quotes pass the same checks. Test AI reading with the firm’s own permitted documents before relying on it."
+    : mode === "server"
     ? "On this machine, facts are read both by the local AI model and by the checker's own pattern reader, and both pass the same word-for-word check. The AI reading has to be tested on the firm's own documents before anyone relies on it."
     : "This file uses the checker's own pattern reader, which is written for this fictional package. On the firm's machine, a local AI model reads real documents in any wording, and its reading goes through the same word-for-word check.";
   const html = readFileSync(`${root}web/app.html`, "utf8");
   // On the hosted link, the PDF reader (pdf.js) loads from this same site when a PDF is opened.
-  const cspFinal = mode === "hosted" ? csp.replace("script-src 'unsafe-inline'", "script-src 'unsafe-inline' 'self'") : csp;
+  const cspFinal = mode === "hosted" ? csp.replace("script-src 'unsafe-inline'", "script-src 'unsafe-inline' 'self'; worker-src 'self'") : csp;
   const face = "data:image/jpeg;base64," + readFileSync(`${root}web/assets/grace-face-160.jpg`).toString("base64");
   const hosted = mode === "hosted";
   return (hosted ? html.replace('<meta name="viewport"', '<meta name="robots" content="noindex, nofollow">\n<meta name="viewport"') : html)
@@ -27,6 +29,8 @@ export function render(mode, opts = {}) {
     .replaceAll("__FACE__", face)
     .replace("__LIVE__", hosted && opts.live ? "true" : "false")
     .replace("__VOICE__", hosted && opts.voice ? "true" : "false")
+    .replace("__LOCAL_MODEL__", opts.localModel ? "true" : "false")
+    .replace("__MODEL_READ__", opts.modelRead ? "true" : "false")
     .replace("__LIMIT_READER__", limit)
     .replace("__DOCS__", () => JSON.stringify(docs).replace(/</g, "\\u003c"))
     .replace("__CLEAN__", () => JSON.stringify(loadPackage(`${root}docs/maple-ridge-clean`)).replace(/</g, "\\u003c"))

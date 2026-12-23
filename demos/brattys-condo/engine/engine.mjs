@@ -80,7 +80,7 @@ export const PRIORITY = [
 
 export const FACT_TYPES = [
   { key: "residential_units", label: "Number of residential units", kind: "count", severity: "high",
-    patterns: [`${CNT} residential (?:dwelling )?units`],
+    patterns: [`${CNT} residential (?:dwelling )?units`, String.raw`^\s*(?:the )?number of residential (?:dwelling )?units(?:\s+is\s+|\s*:\s*)${NUM}\s*\.?\s*$`],
     why: "The unit count drives the proportions in the declaration and every purchaser's share of common expenses." },
   { key: "parking_units", label: "Number of parking units", kind: "count", severity: "high",
     patterns: [`${CNT} parking units`],
@@ -851,11 +851,11 @@ export function scoreBlind(planted, result) {
 // quoted from its line), what was not found, and the checks that make sense
 // inside one document. Nothing is compared against the sample package.
 // ---------------------------------------------------------------------------
-export function readOwnDocument(text, name = "your document") {
+export function readOwnDocument(text, name = "your document", proposedFacts = []) {
   const raw = String(text);
   const body = /^# /.test(raw.split("\n")[0]) ? raw : `# ${String(name).replace(/\.[a-z0-9]+$/i, "")}\n\n${raw}`;
   const doc = { id: "own", text: body };
-  const facts = extractReference([doc]).map((f) => verifyFact(f, [doc])).filter((r) => r.ok).map((r) => r.fact);
+  const facts = [...extractReference([doc]), ...proposedFacts].map((f) => verifyFact(f, [doc])).filter((r) => r.ok).map((r) => r.fact);
   const { findings, passed } = compare(facts, [doc]);
   const kinds = FACT_TYPES.filter((t) => !t.single);
   const found = kinds.map((t) => {

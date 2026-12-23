@@ -80,9 +80,41 @@ export async function askLive(client, { question, docs, findings, decisions, his
   });
   if (res.stop_reason === "refusal") return { answer: "I can't help with that one. Ask me about the documents and I'll answer from them.", cites: [], dropped: [], items: [] };
   const text = (res.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
+  return checkedAnswer(text, docs, findings);
+}
+
+// A local Ollama model gets the same instructions and citation checks.
+export async function askLocal({ baseUrl, model }, { question, docs, findings, decisions, history = [] }) {
+  const turns = history.slice(-6).filter((h) => h && typeof h.q === "string" && typeof h.a === "string");
+  const previous = turns.length
+    ? "Earlier in this conversation:\n" + turns.map((t) => `Lawyer: ${t.q.slice(0, 500)}\nGrace: ${t.a.slice(0, 800)}`).join("\n") + "\n\n"
+    : "";
+  const response = await fetch(`${baseUrl}/api/chat`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: "system", content: SYSTEM },
+        { role: "user", content: contextBlock(docs, findings, decisions) + "\n\n" + previous + "Question: " + question },
+      ],
+      stream: false,
+      think: false,
+      format: SCHEMA,
+      options: { temperature: 0, num_ctx: 16384, num_predict: 2048 },
+      keep_alive: -1,
+    }),
+    signal: AbortSignal.timeout(180000),
+  });
+  if (!response.ok) throw new Error(`Local model returned ${response.status}`);
+  const body = await response.json();
+  return checkedAnswer(body.message?.content || "", docs, findings);
+}
+
+function checkedAnswer(text, docs, findings) {
   let parsed;
   try { parsed = JSON.parse(text); } catch { throw new Error("The model's answer could not be read."); }
   const { kept, dropped } = checkQuotes(parsed.cites, docs);
-  const items = (parsed.item_numbers || []).filter((n) => findings.some((f) => f.number === n));
+  const items = (Array.isArray(parsed.item_numbers) ? parsed.item_numbers : []).filter((n) => findings.some((f) => f.number === n));
   return { answer: String(parsed.answer || "").slice(0, 2000), cites: kept, dropped, items };
 }

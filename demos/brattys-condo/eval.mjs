@@ -222,6 +222,21 @@ check(!verifyAudit(log).ok && verifyAudit(log).brokenAt === 2, "Changing an old 
   check(/Not yet signed off/.test(rec) && /nothing left the browser/.test(rec) && /confirmed by counsel/.test(rec), "AI-use record: says when it isn't signed off, where documents went, and to confirm section numbers");
 }
 
+// Directly labelled residential-unit counts are accepted; qualifications are not.
+{
+  const { readOwnDocument } = await import("./engine/engine.mjs");
+  const text = [
+    "The number of residential units is 212.",
+    "Number of residential units: 214",
+    "The number of residential units is not 215.",
+    "The number of residential units is 200 to 220.",
+    "Maximum number of residential units: 300",
+  ].join("\n");
+  const own = readOwnDocument(text, "counts.txt");
+  const figures = own.found.find((g) => g.key === "residential_units");
+  check(figures?.items.map((i) => i.display).join(",") === "212,214" && own.findings.some((f) => f.key === "residential_units"), "Own document: direct unit-count statements verified; negations, ranges and maximums ignored");
+}
+
 // Device-key sign-off: signatures from a software authenticator that speaks WebAuthn.
 {
   const S = await import("./engine/signoff.mjs");

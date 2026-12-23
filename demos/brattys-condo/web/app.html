@@ -364,6 +364,8 @@ let pdfReader = PDF_OK ? async (bytes) => {
 } : null;
 const UPLOAD = () => ({ pdf: pdfReader });
 const LIVE = __LIVE__;
+const LOCAL_MODEL = __LOCAL_MODEL__;
+const MODEL_READ = __MODEL_READ__;
 const VOICE = __VOICE__;
 const NET = LIVE || VOICE || MODE === "server";
 
@@ -373,6 +375,7 @@ let rules = SAMPLE_CHECKLIST.map((r) => ({ ...r })), rulesFrom = "", ezRulesMsg 
 let result = null, approval = null, decisions = {}, editing = false, currentStep = null, voiceOn = false, exKind = null;
 const imported = {};
 const history = [];
+let chatModel = null, readModel = null;
 const log = [];
 
 const $ = (id) => document.getElementById(id);
@@ -463,7 +466,7 @@ function hitsByLine(docId) {
 }
 function docStatus() {
   if (editing) return "Change any figure. Grace checks all five documents again as you type.";
-  if (imported[currentDoc]) return `Showing your file ${imported[currentDoc]}. It stays in this browser.`;
+  if (imported[currentDoc]) return `Showing your file ${imported[currentDoc]}. ${LIVE ? "Its text is sent only when you ask Grace an open question." : "It stays in this browser."}`;
   return "Highlighted lines disagree with another document. Tap a number to review it, or drop your own file here.";
 }
 function renderDoc(focusLine) {
@@ -535,7 +538,7 @@ async function importFile(file) {
     const where = NET ? "in your browser" : "in your browser. This page is blocked from sending anything anywhere, so the file never left your computer";
     const lead = `I read your ${kind}, ${imported[slot]}, ${where}. I put it in place of the ${shortName(origTitle(slot))} (${lines} lines).`;
     const d = diffSay(before, wasApproved, seen.size ? `${lead} I found ${seen.size} of the figures I compare, listed below, and checked them against the other four documents.` : `${lead} I didn't find any of the figures I compare in it.`);
-    graceSay({ ...d, list: [...seen.values()], more: seen.size ? "" : "The reader on this link is written for the sample wording. On a machine in your office, a local AI model reads any wording, and every figure still has to pass the same word-for-word check." });
+    graceSay({ ...d, list: [...seen.values()], more: seen.size ? "" : MODEL_READ ? "The built-in reader may miss figures in unfamiliar wording. Ask Grace an open question or use the local AI reader in the own-document view. Its proposed facts pass the same quote check." : "The reader on this link is written for the sample wording. A local AI model can look for additional wording, and every figure still has to pass the same word-for-word check." });
   } catch (e) {
     graceSay({ text: `I couldn't use that file: ${e.message}.` });
   }
@@ -611,7 +614,7 @@ async function graceAsk(text) {
   }
   if (/^how (does|do) (grace|it|this|you) work\b|where (do|does|would) (my|our|the|your) (documents?|files?|data) go|\b(on.?prem(ise)?s?|security|privacy|confidential(ity)?)\b/i.test(t)) {
     setMode(true); ezSrc = null; ezCheck = false; ezRulesEdit = null; ezCompare = null; ezBlind = null; ezHow = true; renderEasy();
-    return graceSay({ text: `I opened How Grace works. On this link everything runs in your browser and ${LIVE ? "only your typed questions go to an AI service" : "nothing is uploaded"}. A private version would run on a computer in your office, so documents never leave your network.` });
+    return graceSay({ text: `I opened How Grace works. ${LOCAL_MODEL ? "The built-in checks run in your browser. Open questions and file text you choose to send to the local AI are processed on this demo machine." : `The built-in checks run in your browser. ${LIVE ? "Open questions, selected document text and recent review context go through this hosted service to the configured AI model." : "Nothing is uploaded for the checks."} ${MODEL_READ ? "You can also choose to send a separate document’s extracted text to the RTX 4090." : ""}`} A private version would run on a computer in your office, so documents never leave your network.` });
   }
   if (/\b(deadlines?|key dates?|calendar|docket|outside occupancy|notice (date|deadline)|when (can|could|do|does|must) (buyers?|purchasers?|the developer))\b/i.test(t)) {
     setMode(true); ezSrc = null; ezCheck = false; ezRulesEdit = null; ezCompare = null; ezBlind = null; ezHow = false; ezRecord = false; ezDates = true; renderEasy();
@@ -633,12 +636,12 @@ async function graceAsk(text) {
   if (a.kind === "fallback" && !LIVE) a.text += " You can also edit a document or drop in your own file, and I'll check it again.";
   const local = ["step", "wrapup", "status", "client", "letter", "trap"].includes(a.kind);
   if (!LIVE || local) return graceSay(a);
+  chatModel ||= "configured model (answer not yet received)";
   const wait_ = bubble("g", "<span class='muted'>Reading the documents…</span>");
   try {
-    const res = await fetch("/api/grace", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question: t, docs, decisions, history: history.slice(-6) }) });
-    const body = await res.json();
-    if (!res.ok) throw new Error(body.error || res.status);
+    const body = await requestModel("/api/grace", { question: t, docs, decisions, history: history.slice(-6) }, () => { wait_.textContent = "Grace is preparing the private AI model and reading the documents…"; });
     wait_.remove();
+    chatModel = body.model || chatModel;
     history.push({ q: t, a: body.answer });
     log_("grace.live", { reason: `${body.cites.length} quotes checked${body.dropped.length ? `, ${body.dropped.length} removed` : ""}` });
     return graceSay({
@@ -651,7 +654,7 @@ async function graceAsk(text) {
     });
   } catch (e) {
     wait_.remove();
-    return graceSay(a.kind === "fallback" ? { ...a, text: `I couldn't reach the live model just now. ${a.text}` } : a);
+    return graceSay({ ...a, text: `I couldn't reach the live model just now. ${a.text}` });
   }
 }
 
@@ -757,7 +760,7 @@ async function checkSignoff() {
 function useTypedNames() { keyMode = false; signed = { preparer: null, approver: null }; log_("signoff.typed", { reason: "Switched to typed names, not verified" }); }
 
 // ---------- key dates and the record of AI use ----------
-function recordCtx() { return { result, approval, decisions, audit: verifyAudit(log), blind: lastBlind, model: LIVE ? "Claude (Anthropic)" : null, where: MODE === "server" ? "office" : "browser", rejected: log.filter((e) => e.type === "fact.rejected").length }; }
+function recordCtx() { return { result, approval, decisions, audit: verifyAudit(log), blind: lastBlind, model: chatModel, readModel, network: NET, where: LOCAL_MODEL ? "machine" : MODE === "server" ? "office" : "browser", rejected: log.filter((e) => e.type === "fact.rejected").length }; }
 const lockedNote = () => `<p class="ez-why">${approval ? "Something changed since sign-off. Sign off again" : "Downloads unlock once two people sign off"} on the last screen.</p>`;
 function renderDates() {
   const kd = keyDates(docs), ok = unlocked();
@@ -1041,7 +1044,7 @@ function renderRulesEdit() {
     return `<div class="ez-edit">${inner}<button class="ez-small" data-ez="rule-del" data-id="${r.id}">Remove</button></div></div>`;
   };
   return `<h2>Change your firm's checklist</h2>
-    <p class="muted">Change a number or the wording, then press Save. I'll check all five documents again. Changes stay in this browser tab.</p>
+    <p class="muted">Change a number or the wording, then press Save. I'll check all five documents again. Changes stay in this browser tab${LIVE ? " unless you send them with a live question" : ""}.</p>
     ${d.map(row).join("") || `<p>No rules yet.</p>`}
     <div class="ez-edit"><label for="rule-new-words">Add a rule: a document must say certain words</label>
       <div class="row"><select id="rule-new-doc" aria-label="Which document">${ORIGINAL_DOCS.map((x) => `<option value="${esc(x.id)}">${esc(docName(x.id))}</option>`).join("")}</select></div>
@@ -1137,8 +1140,8 @@ function renderHow() {
     <p class="muted">These are counts from this session, not estimates of time saved.</p>
     <h2>Where your documents go</h2>
     <div class="ez-sec"><h3>On this link</h3><ul>
-      <li>Everything runs in your web browser. ${net ? `${LIVE ? "Questions you type to me are sent to an AI service so I can answer them. " : ""}${VOICE ? "Read-aloud sends the words on screen to a voice service. " : ""}Nothing else leaves the page.` : "The page's own security settings stop it from sending anything anywhere."}</li>
-      <li>A file you open is read in this browser and never uploaded.</li>
+      <li>The built-in checks run in your web browser. ${net ? `${LIVE ? "Open questions, selected document text, recent chat and review calls go to the configured AI model. " : ""}${VOICE ? "Read-aloud sends the words on screen to a voice service. " : ""}${MODEL_READ ? "You can also explicitly send a separate document’s extracted text to the RTX 4090." : "Files checked on their own stay in your browser."}` : "The page's own security settings stop it from sending anything anywhere."}</li>
+      <li>${MODEL_READ ? `A file you open is read in the browser. Choosing the AI reader sends its text ${LOCAL_MODEL ? "to this demo machine" : "through this hosted service to the RTX 4090"}.` : "A file you open is read in the browser; selected text is sent to the AI service only if included in a live question."}</li>
       <li>No sign-in and no tracking. When you close the tab, everything here is gone unless you downloaded it.</li>
       <li>The five documents are made up for this demonstration.</li></ul></div>
     <div class="ez-sec"><h3>In a private version for your firm (proposed)</h3><ul>
@@ -1172,8 +1175,9 @@ function renderOwn() {
     <ul class="ez-rules">${inner}${!r.findings.length ? `<li><span class="mk" aria-hidden="true">✓</span><div><b>${repeated ? `Where a figure appears more than once, it's the same every time (${repeated} ${repeated === 1 ? "kind" : "kinds"}).` : "No figure I found appears twice with different values."}</b>${r.found.some((g) => g.key === "rescission_days") ? `<div class="vals">The rescission period matches the 10 days in the statute.</div>` : ""}</div></li>` : ""}
       ${r.arithmetic.map((a) => `<li><span class="mk" aria-hidden="true">✓</span><div><b>${esc(a.label.replace(/^The .+ adds up$/, "The budget table adds up"))}</b><div class="vals">${esc(a.detail)}</div></div></li>`).join("")}
       ${r.defined ? `<li class="${r.unusedTerms.length ? "miss" : ""}"><span class="mk" aria-hidden="true">${r.unusedTerms.length ? "?" : "✓"}</span><div><b>${r.unusedTerms.length ? `${r.unusedTerms.length} of ${r.defined} defined terms are never used` : `All ${r.defined} defined terms are used`}</b>${r.unusedTerms.map((x) => `<div class="vals">${esc(x.term)}, defined on ${at(x.line)}</div>`).join("")}</div></li>` : ""}</ul>
-    ${r.missing.length ? `<div class="ez-why"><b>Not found in this file:</b> ${esc(r.missing.join(", "))}. That means not checked, not that it agrees. On your firm's computer, an AI model would read figures written in any wording, and each would pass the same word-for-word check.</div>` : ""}
-    <p class="muted">Nothing from this file was added to the Maple Ridge review, and nothing was kept after you leave this screen.${r.pages ? " The PDF was read in this browser; the PDF reader loads from this site, and your file is never sent." : ""}</p>
+    ${r.missing.length ? `<div class="ez-why"><b>Not found in this file:</b> ${esc(r.missing.join(", "))}. That means not checked, not that it agrees. ${MODEL_READ ? "You can ask the local AI to look for additional figures, each subject to the same word-for-word check." : "On your firm’s computer, an AI model would look for other wording, and each figure would pass the same word-for-word check."}</div>` : ""}
+    <p class="muted">Nothing from this file was added to the Maple Ridge review, and nothing was kept after you leave this screen.${r.pages ? " The PDF was read in this browser; the PDF reader loads from this site." : ""}</p>
+    ${MODEL_READ ? `<div class="ez-act"><button class="ez-big ez-go" data-ez="own-model" ${o.busy ? "disabled" : ""}>${o.busy ? "Local AI is reading…" : "Read with the local AI"}<small>${LOCAL_MODEL ? "Sends this file's extracted text to the demo's RTX 4090." : "Sends this file's extracted text through this hosted service to the RTX 4090."} Only checked quotes are used.</small></button>${o.modelMsg ? `<p class="ez-why" role="status">${esc(o.modelMsg)}</p>` : ""}</div>` : ""}
     <div class="ez-act"><button class="ez-big ez-go" data-ez="own-open">Open another file</button><button class="ez-big ez-alt" data-ez="own-back">Go back</button></div>`;
 }
 $("own-file").addEventListener("change", async () => {
@@ -1182,11 +1186,54 @@ $("own-file").addEventListener("change", async () => {
   try {
     const up = await readUpload(f, UPLOAD()); const text = up.text; if (!text.trim()) throw new Error("I couldn't find any text in that file");
     const res = readOwnDocument(text, String(f.name)); res.pages = up.pages || null; res.kind = up.kind;
-    ezOwn = { name: String(f.name).slice(0, 80), res };
+    ezOwn = { name: String(f.name).slice(0, 80), res, ...(MODEL_READ ? { text } : {}) };
     log_("document.read", { reason: `Read on its own: ${res.figures} figures found, ${res.findings.length} to look at` });
   } catch (e) { ezOwn = { msg: `${String(e.message || e).replace(/^./, (c) => c.toUpperCase())}. Nothing changed.` }; }
   renderEasy();
 });
+// Hosted model requests use a short-lived ticket so a cold GPU does not need
+// a long-lived browser connection. The on-machine server replies directly.
+async function requestModel(path, payload, onWaiting) {
+  let res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
+  let body = await res.json();
+  if (res.status === 202 && body.id) {
+    const id = body.id;
+    const deadline = Date.now() + 12 * 60_000;
+    if (onWaiting) onWaiting();
+    while (res.status === 202 && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      res = await fetch("/api/grace/result", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }), signal: AbortSignal.timeout(20_000) });
+      body = await res.json();
+    }
+    if (res.status === 202) throw new Error("The private GPU is taking longer than expected. Please try again.");
+  }
+  if (!res.ok) throw new Error(body.error || "The AI model was unavailable.");
+  return body;
+}
+// The GPU is acquired only for this explicit request, never when opening a file.
+async function readOwnWithModel() {
+  const own = ezOwn;
+  if (!own?.text || own.busy) return;
+  own.busy = true;
+  own.modelMsg = "";
+  renderEasy();
+  try {
+    readModel ||= "RTX 4090 (answer not yet received)";
+    const body = await requestModel("/api/read", { text: own.text, name: own.name });
+    readModel = body.model || readModel;
+    if (ezOwn !== own) return;
+    own.res = { ...body.report, pages: own.res.pages, kind: own.res.kind };
+    own.modelMsg = `Local model: ${body.accepted} of ${body.candidates} proposed facts verified against the file. The built-in reader's checked facts are included too.`;
+    log_("model.read", { reason: `${body.accepted} of ${body.candidates} proposed facts accepted` });
+  } catch (error) {
+    if (ezOwn === own) own.modelMsg = String(error.message || error);
+  } finally {
+    if (ezOwn === own) {
+      own.busy = false;
+      renderEasy();
+    }
+  }
+}
 // Blind test: answers "you planted those mistakes yourself". A clean copy first (nothing should be found),
 // then new mistakes hidden at random, sealed with a fingerprint before Grace looks, then revealed.
 function blindSeal(b) { return sha256(canonical({ seed: b.seed, planted: b.planted.map((p) => ({ docId: p.docId, line: p.line, after: p.after })) })); }
@@ -1385,7 +1432,7 @@ function screenWords() {
   if (ezOwn) { const r = ezOwn.res; if (!r) return `Try one of your own documents. Open a ${PDF_OK ? "PDF, Word" : "Word"} or text file. I read it in your browser and show exactly which figures I found and which I didn't.`; return `In ${ezOwn.name} I found ${r.figures} figures. ${r.found.map((g) => `${g.label}: ${g.items.map((x) => x.display).join(", ")}.`).join(" ")} ${r.findings.length ? `${r.findings.length} to look at.` : ""} Not found: ${r.missing.join(", ")}. Not found means not checked.`; }
   if (ezDates) { const kd = keyDates(docs); return `Key dates and deadlines, counted from the package's own dates. ${kd.items.map((x) => `${displayValue("date", x.date)}: ${x.label}.`).join(" ")} ${kd.warnings.map((w) => w.text).join(" ")}`; }
   if (ezRecord) { const r = aiUseRecord(recordCtx()); return `${r.title}. ${r.sections.map((x) => `${x.h}. ${x.p.join(" ")}`).join(" ")}`; }
-  if (ezHow) return `How I work. I'm one assistant directing five checks: whether the documents agree, your firm's checklist, defined terms and schedules, your earlier projects, and revised versions. Each writes what it finds to one record for this matter. In this review: ${result.findings.length} disagreements, ${(result.checklist || []).filter((c) => c.status !== "met").length} checklist rules not met, and ${((result.terms || {}).items || []).length} drafting slips. On this link everything runs in your browser and nothing is uploaded. A private version would run on a computer in your office.`;
+  if (ezHow) return `How I work. I'm one assistant directing five checks: whether the documents agree, your firm's checklist, defined terms and schedules, your earlier projects, and revised versions. Each writes what it finds to one record for this matter. In this review: ${result.findings.length} disagreements, ${(result.checklist || []).filter((c) => c.status !== "met").length} checklist rules not met, and ${((result.terms || {}).items || []).length} drafting slips. Built-in checks run in your browser. ${LIVE ? `A live question sends selected document text and review context ${LOCAL_MODEL ? "to the local AI model" : "through this hosted service to the AI model"}.` : "Nothing is uploaded for the checks."} ${MODEL_READ ? "You can also explicitly ask the RTX 4090 model to read a separate file." : ""} A private version would run on a computer in your office.`;
   if (ezBlind) { const b = ezBlind; if (b.stage === "intro") return "Test me blind. First I check a clean copy of the package, which should come back with nothing. Then the page hides mistakes at random, and I check it again without being told where."; if (b.stage === "found") return `The clean copy: ${b.clean.findings.length ? b.clean.findings.length + " found" : "nothing found"}. With ${b.n} hidden, I found ${b.res.findings.length}. ${byPriority(b.res.findings).map((f) => f.summary).join(" ")}`; return `Caught ${b.score.caught} of ${b.score.total}, with ${b.score.extra.length} false alarms. ${b.score.rows.map((r) => `${r.label} was changed from ${r.from} to ${r.to} in the ${shortName(r.docTitle)}. ${r.caught ? "Caught." : "Missed."}`).join(" ")}`; }
   if (ezCheck) return `Here is how you can check my work. Every problem shows the documents' own words, and you can open each document at that sentence. I don't make up quotes: if a sentence isn't in the document word for word, I throw it out. I list everything I compared, not only the problems. I don't check whether the law is still current, or anything outside these five documents. And every step is recorded.`;
   if (easyIdx < 0) return `I read the five documents in the Maple Ridge Towers disclosure package. I found ${n} places where they don't agree with each other. I'll show you each one, and you decide what to do about it.`;
@@ -1452,7 +1499,7 @@ function renderEasy() {
       <h1 class="${after(2.3)}">I read the five documents in the Maple Ridge Towers disclosure package.</h1>
       <p class="lead${after(2.5)}">I found <b>${n} places where they don't agree with each other.</b></p>
       <p class="${after(2.7)}">I'll show you each one, with the exact sentences side by side. You decide what to fix before buyers see it. Then I check your firm's own checklist and the defined terms, and write the fix list for your drafting team, for you to approve.</p>
-      <p class="muted${after(2.7)}">About five minutes. Nothing to install, no sign-in. The documents are made up for this demonstration, and nothing you do here is sent anywhere.</p>
+      <p class="muted${after(2.7)}">About five minutes. Nothing to install, no sign-in. The documents are made up for this demonstration. ${LIVE ? `Open questions and selected text go ${LOCAL_MODEL ? "to the local model" : "through this hosted service to the AI model"}.` : VOICE ? "Read-aloud sends words on screen to a voice service." : "Nothing you do here is sent anywhere."}</p>
       <div class="ez-act${anim ? ` ez-in" style="animation-delay:2.9s` : ""}"><button class="ez-big ez-go" data-ez="next">Show me the first one</button>
       <button class="ez-big ez-alt" data-ez="blind">Or first, test Grace blind<small>She checks a clean copy, then finds mistakes hidden at random</small></button></div>
       <p style="margin-top:22px"><button class="ez-small" data-ez="dates">Key dates and deadlines</button><button class="ez-small" data-ez="own">Try one of your own documents</button><button class="ez-small" data-ez="how">How Grace works</button><button class="ez-small" data-ez="check">How can I check Grace's work?</button><button class="ez-small" data-ez="big">${document.body.classList.contains("big") ? "Smaller text" : "Larger text"}</button>${readBtn()}${SHAREABLE ? `<button class="ez-small" data-ez="share">Send this to a colleague</button>` : ""}</p>
@@ -1604,6 +1651,7 @@ $("easy").addEventListener("click", (e) => {
   if (a === "cmp-back") { if (ezCompare && ezCompare.res) { ezCompare = { from: ezCompare.from, docId: ezCompare.docId, res: null }; } else ezCompare = null; return renderEasy(); }
   if (a === "chg") return callChange(Number(b.dataset.i), b.dataset.v);
   if (a === "own") { ezSrc = null; ezCheck = false; ezRulesEdit = null; ezCompare = null; ezBlind = null; ezHow = false; ezOwn = {}; return renderEasy(); }
+  if (a === "own-model" && MODEL_READ) return readOwnWithModel();
   if (a === "own-open") { const inp = $("own-file"); inp.value = ""; inp.click(); return; }
   if (a === "own-back") { ezOwn = null; return renderEasy(); }
   if (a === "how") { ezOwn = null; ezSrc = null; ezCheck = false; ezRulesEdit = null; ezCompare = null; ezBlind = null; ezHow = true; return renderEasy(); }
@@ -1654,7 +1702,7 @@ $("limit-grace").textContent = LIVE
   ? "On this link an AI model writes Grace's answers to open questions; separate code checks every quote word for word before it is shown. She can still word an explanation imperfectly, so the quotes and the lawyer's own reading are what count."
   : "On this link Grace is guided: she answers a set range of questions from the checker's verified findings, and doesn't browse or remember past visits. In the private version a local AI model answers open questions, with every quote checked the same way.";
 $("limit-net").textContent = NET
-  ? "This page talks only to its own server, for Grace's answers and voice. Documents you edit or drop in are sent there only when you ask Grace an open question."
+  ? "This page talks only to its own server. " + (LIVE ? "Open questions, selected document text and recent review context are sent to the configured AI model. " : "") + (MODEL_READ ? `Choosing the separate document AI reader sends its extracted text ${LOCAL_MODEL ? "to this demo machine" : "through the hosted service to the RTX 4090"}. ` : "") + (VOICE ? "Voice sends words on screen to a voice service." : "")
   : "This page is blocked from sending anything anywhere. Edits and files you drop in are read in your browser and never leave it.";
 if (MODE === "server") $("sub").textContent = "AI, not a person. Runs on this computer.";
 run("opened");

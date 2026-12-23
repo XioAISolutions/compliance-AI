@@ -205,6 +205,23 @@ check(!verifyAudit(log).ok && verifyAudit(log).brokenAt === 2, "Changing an old 
   check(o.findings.length === 1 && o.findings[0].key === "residential_units" && o.missing.includes("Number of parking units"), "Own document: a figure stated two ways is flagged; what wasn't found is listed as not checked");
 }
 
+// Key dates and the record of AI use.
+{
+  const { keyDates, icsFile } = await import("./engine/dates.mjs");
+  const { aiUseRecord, recordText } = await import("./engine/record.mjs");
+  const kd = keyDates(loadPackage(new URL("./docs/maple-ridge", import.meta.url).pathname));
+  const byId = Object.fromEntries(kd.items.map((x) => [x.id, x.date]));
+  check(byId["ftod-notice"] === "2028-06-03" && byId["ood-terminate"] === "2031-10-01", "Key dates: notice deadline 90 days before the addendum's date; buyers' window 30 days after the outside date", JSON.stringify(byId));
+  check(kd.warnings.length === 1 && /June 1, 2028/.test(kd.warnings[0].text) && /March 3, 2028/.test(kd.warnings[0].text), "Key dates: the disclosure statement's different date and its earlier deadline are flagged");
+  const ics = icsFile(kd, { now: "2026-12-23T00:00:00.000Z" });
+  check((ics.match(/BEGIN:VEVENT/g) || []).length === 4 && ics.split("\r\n").every((l) => l.length <= 75), "Key dates: calendar file has 4 entries and standard line folding");
+  const clean = keyDates(loadPackage(new URL("./docs/maple-ridge-clean", import.meta.url).pathname));
+  check(clean.warnings.length === 0, "Key dates: the corrected package has no date disagreements");
+  const res = runCheck(loadPackage(new URL("./docs/maple-ridge", import.meta.url).pathname));
+  const rec = recordText(aiUseRecord({ result: res, approval: null, audit: { ok: true, entries: 3 } }));
+  check(/Not yet signed off/.test(rec) && /nothing left the browser/.test(rec) && /confirmed by counsel/.test(rec), "AI-use record: says when it isn't signed off, where documents went, and to confirm section numbers");
+}
+
 // Device-key sign-off: signatures from a software authenticator that speaks WebAuthn.
 {
   const S = await import("./engine/signoff.mjs");

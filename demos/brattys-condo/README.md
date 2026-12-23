@@ -242,3 +242,26 @@ also takes usual real-world wording: "two hundred and twelve (212) Residential D
 "28-storey", "the 1st day of September, 2028", ISO dates, "Total budgeted common expenses: $…",
 "deposits aggregating 15%", "cooling-off period of ten (10) days". "Check a revised version" now
 refuses a file that is not a version of the sample document and points to this screen instead.
+
+### Key dates and deadlines
+
+"Key dates and deadlines" (`engine/dates.mjs`) counts the occupancy deadlines from the package's own
+dates, the way Tarion's Condominium Delayed Occupancy Warranty (RB06C) sets them out: the last day for
+the developer to give notice moving the First Tentative Occupancy Date (90 days before it, flagged when
+it falls on a weekend), the Outside Occupancy Date and the buyers' 30-day termination window after it.
+The Tarion addendum's dates govern; where another document gives a different date, the screen says so
+and shows the deadline that date would imply (in the sample, the disclosure statement's June 1, 2028
+would move the notice deadline 92 days earlier). Each date quotes its source line. Rules that depend on
+later notices (Firm, Final Tentative and Delayed Occupancy Dates, and the buyer's 10-day rescission) are
+listed without dates. After sign-off the dates download as a calendar file (.ics) with a reminder two
+weeks before each. They are also in the Excel record and the print pack. Confirm every date against the
+signed addendum before docketing.
+
+### Record of how AI was used
+
+A one-page record for the matter file or an insurer (`engine/record.mjs`): what Grace did, which model
+(if any) was used, where the documents went, who prepared and approved the review and how they signed,
+the sealed-record and blind-test results, and how the review lines up with the Law Society of Ontario's
+existing duties (competence, confidentiality, supervision), plus one optional sentence for telling the
+client. The LSO has said its existing rules apply to generative AI rather than adding AI-specific rules;
+section numbers in the record should be confirmed by counsel. Downloads as Word after sign-off.

@@ -115,7 +115,13 @@ test("hosted GPU endpoints authenticate, validate and return checked results", (
   const readWork = (await post("/api/gpu/work", {}, AUTH)).body;
   assert.equal(readWork.kind, "read");
   assert.equal(readWork.payload.text, "A synthetic document.");
-  const report = { found: [], figures: 0 };
-  assert.equal((await post("/api/gpu/result", { job: readWork.job, claim: readWork.claim, reply: { status: 200, body: { model: "qwen3.8:27b", report } } }, AUTH)).status, 200);
-  assert.deepEqual((await post("/api/grace/result", { id: document.body.id })).body.report, report);
+  // The link never takes the worker's report on trust: a claimed figure that isn't in the file is dropped.
+  const report = { found: [{ key: "storeys", label: "Number of storeys", items: [{ line: 1, quote: "made up", display: "99" }] }], figures: 99 };
+  const facts = [{ key: "storeys", value: 99, quote: "A synthetic document." }];
+  assert.equal((await post("/api/gpu/result", { job: readWork.job, claim: readWork.claim, reply: { status: 200, body: { model: "qwen3.8:27b", report, facts } } }, AUTH)).status, 200);
+  const read = (await post("/api/grace/result", { id: document.body.id })).body;
+  assert.equal(read.report.figures, 0);
+  assert.equal(read.candidates, 1);
+  assert.equal(read.accepted, 0);
+  assert.equal(read.rechecked, true);
 }));

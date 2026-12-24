@@ -441,7 +441,7 @@ function renderIssues() {
     const d = decisions[f.key];
     const extra = [f.computed ? `Recomputing from Schedule D gives ${f.computed.display} a month, which supports the budget statement.` : "", f.authority ? `${f.authority.citation}. ${f.authority.note}` : "", (() => { const pr = (result.precedent || []).find((x) => x.key === f.key); return pr ? `Earlier projects: ${precedentLine(pr)}` : ""; })()].filter(Boolean).join(" ");
     return `<div class="issue" id="i-${f.number}">
-      <button class="ihead" data-open="${f.number}"><span class="n">${f.number}</span><span class="sev ${f.severity}" title="${f.severity}"></span><span class="t"><b>${esc(f.label)}</b><small>${esc(f.summary)}</small></span><span class="pill ${d || ""}">${d === "raise" ? "Raise" : d === "note" ? "Note" : "Open"}</span></button>
+      <button class="ihead" data-open="${f.number}"><span class="n">${f.number}</span><span class="sev ${f.severity}" title="${f.severity}"></span><span class="t"><b>${esc(f.label)}</b><small>${esc(f.summary)}</small></span><span class="pill ${d || ""}">${d === "raise" ? "To fix" : d === "note" ? "On file" : "Open"}</span></button>
       <div class="ibody" hidden>
         ${f.sources.map((s) => quoteBtn(s.docId, s.line, s.quote, f.key)).join("")}
         ${extra ? `<div class="why">${esc(extra)}</div>` : ""}
@@ -818,9 +818,9 @@ function registerSheets() {
 function renderSheet() {
   const ok = unlocked(); const st = $("ex-state");
   if (ok) { st.className = "state okk"; st.textContent = `Prepared by ${approval.preparedBy}, approved by ${approval.reviewer}. ${signoffNote(approval)} Every export below is built from this exact report and your calls.`; }
-  if ($("approve")) $("approve").textContent = keyMode ? signLabel($("preparer").value, $("reviewer").value) : "Approve";
   else if (approval) { st.className = "state lock"; st.textContent = `Something changed after ${approval.reviewer} approved, so downloads are locked until a lawyer approves again. You can still read everything.`; }
   else { const p = progress(result, decisions); st.className = "state lock"; st.textContent = p.left && p.decided ? `Downloads unlock when two people sign off: whoever prepared it, and a different lawyer who approves. You've decided ${p.decided} of ${p.total} items. You can read everything now.` : "Downloads unlock when two people sign off: whoever prepared it, and a different lawyer who approves. You can read everything now."; }
+  if ($("approve")) $("approve").textContent = keyMode ? signLabel($("preparer").value, $("reviewer").value) : "Approve";
   $("ex-changes-li").hidden = !(lastCmp && lastCmp.res);
   $("ex-approve").hidden = ok;
   $("ex-download").disabled = !ok;
@@ -831,7 +831,8 @@ function openSheet(kind) { $("sheet").hidden = false; renderSheet(); if (kind &&
 function pick(kind) {
   exKind = kind;
   document.querySelectorAll("#exlist button").forEach((b) => b.classList.toggle("on", b.dataset.ex === kind));
-  $("ex-preview").hidden = false; $("ex-text").value = EX[kind].text(); $("ex-msg").textContent = "";
+  $("ex-preview").hidden = false; $("ex-text").value = EX[kind].text(); $("ex-msg").textContent = unlocked() ? "" : "You can read and copy it now. The download unlocks after sign-off.";
+  try { $("ex-preview").scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch {}
   $("ex-download").textContent = kind === "pack" ? "Open the PDF pack" : "Download";
 }
 function download(kind) {

@@ -267,5 +267,20 @@ check(!verifyAudit(log).ok && verifyAudit(log).brokenAt === 2, "Changing an old 
   check(!(await S.checkSignature(sig, stmt, { origin: "https://example.com", rpId })).ok, "Sign-off: a signature made on another site is refused");
 }
 
+// Plain reader: a disclosure statement in wording the fixed patterns were not written for.
+{
+  const { readOwnDocument: rod } = await import("./engine/engine.mjs");
+  const fs = await import("node:fs");
+  const got = (r) => Object.fromEntries(r.found.map((x) => [x.key, x.items.map((i) => i.display).join("/")]));
+  const hl = got(rod(fs.readFileSync(new URL("./docs/own-test/harbour-lane-disclosure.txt", import.meta.url), "utf8"), "Harbour Lane"));
+  const want = { residential_units: "184", parking_units: "120", storage_units: "96", storeys: "22", budget_total: "$1,250,400", reserve_contribution: "$131,300", occupancy_first: "March 1, 2029", deposit_pct: "15%", rescission_days: "10 days", pet_limit: "2", min_lease_months: "12 months", unit_fee: "$588.20 (Unit 905)" };
+  const miss = Object.entries(want).filter(([k, v]) => hl[k] !== v);
+  check(!miss.length && Object.keys(hl).length === Object.keys(want).length, "Plain reader: all 12 figures in unfamiliar wording are found, and nothing else", miss.map(([k, v]) => `${k}: wanted ${v}, got ${hl[k]}`).join("; "));
+  const tr = rod(fs.readFileSync(new URL("./docs/own-test/cedar-gate-traps.txt", import.meta.url), "utf8"), "Cedar Gate");
+  const t = got(tr);
+  check(t.parking_units === "180" && !t.visitor_parking && t.occupancy_outside === "June 1, 2031" && !t.occupancy_first && t.rescission_days === "10 days" && !t.pet_limit, "Plain reader: section numbers, rates per suite, cats and extensions are not read as figures", JSON.stringify(t));
+  check(tr.findings.length === 1 && tr.findings[0].key === "residential_units", "Plain reader: the one real mismatch (240 vs 242 units) is the only finding");
+}
+
 console.log(`\n${failures === 0 ? "ALL CHECKS PASSED" : `${failures} CHECK(S) FAILED`}`);
 process.exit(failures ? 1 : 0);

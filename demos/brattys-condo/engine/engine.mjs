@@ -251,7 +251,7 @@ export function valuePositions(kind, value, quote) {
   }
   const n = Number(value); if (!Number.isFinite(n)) return out;
   const [i, f] = String(n).split("."); const g = i.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  const nums = f ? [`${g}.${f}`, `${i}.${f}`] : [g, i];
+  const f2 = f ? n.toFixed(2).split(".")[1] : ""; const nums = f ? [...new Set([`${g}.${f2}`, `${i}.${f2}`, `${g}.${f}`, `${i}.${f}`])] : [g, i];
   for (const t of nums) find(null, new RegExp(`(?<![\\d.,])${t.replace(/[.,]/g, "\\$&")}(?:\\.00)?(?![\\d]|,\\d)`, "g"));
   if (Number.isInteger(n)) for (const w of numberWords(n)) find(null, new RegExp(`\\b${w}\\b`, "g"));
   return out;
@@ -268,16 +268,97 @@ export function valueInQuote(kind, value, quote) {
 const FACT_WORDS = {
   residential_units: /\b(residential|dwelling|units?|suites?|homes?)\b/g, parking_units: /\bparking\b/g, storage_units: /\b(storage|lockers?)\b/g, visitor_parking: /\bvisitor/g,
   storeys: /\b(storeys?|stories|floors?)\b/g, budget_total: /\b(common expenses|budget)/g, reserve_contribution: /\breserve/g, shared_facilities_pct: /\bshared/g,
-  occupancy_first: /\bfirst tentative\b|\boccupancy\b/g, occupancy_outside: /\boutside\b/g, deposit_pct: /\bdeposits?\b/g, rescission_days: /\b(rescind|rescission|cooling|cancel)/g,
+  occupancy_first: /\bfirst tentative\b|\btentative occupancy\b|\bfirst occupancy\b/g, occupancy_outside: /\boutside\b/g, deposit_pct: /\bdeposits?\b/g, rescission_days: /\b(rescind|rescission|cooling|cancel)/g,
   pet_limit: /\bpets?\b/g, min_lease_months: /\b(lease|leasing|rent)/g, unit_fee: /\bcommon expenses|\bfees?\b|\bper month\b/g, unit_proportion: /\bproportion|\bshare\b/g,
 };
 function quoteMentions(type, quote, value) {
   const re = FACT_WORDS[type.key]; if (!re) return true;
-  const q = String(quote).toLowerCase().replace(/\s+/g, " "), pos = valuePositions(type.kind, value, quote);
+  let q = String(quote).toLowerCase().replace(/\s+/g, " "); const pos = valuePositions(type.kind, value, quote);
+  // A per-unit figure names its unit ("Unit 905"); that number is not a rival figure.
+  if (type.perUnit) q = q.replace(/\bunit \d+/g, (m) => "unit " + "#".repeat(m.length - 5));
   const words = [...q.matchAll(re)].map((m) => [m.index, m.index + m[0].length]);
   const otherNumber = (a, b) => /\d/.test(q.slice(a, b));
   if (type.kind === "count") return pos.some(([, e]) => words.some(([s]) => s >= e && s - e <= 30 && !otherNumber(e, s)));
   return pos.some(([ps, pe]) => words.some(([s, e]) => (s >= pe ? s - pe : ps - e) <= 60 && !otherNumber(Math.min(pe, e), Math.max(ps, s))));
+}
+
+// ---------------------------------------------------------------------------
+// Plain reader for the lawyer's own files: finds figures in wording the fixed patterns don't know.
+// It proposes; the same figure-in-quote check decides. Used only on a document read on its own.
+// ---------------------------------------------------------------------------
+
+const WORD_VAL = Object.fromEntries([...ONES.map((w, i) => [w, i]), ...TENS.map((w, i) => [w, i * 10]).filter(([w]) => w)]);
+function wordsToNumber(phrase) {
+  const toks = phrase.toLowerCase().split(/[\s-]+/).filter((t) => t && t !== "and");
+  if (!toks.length) return null;
+  let total = 0, cur = 0;
+  for (const t of toks) {
+    if (t in WORD_VAL) cur += WORD_VAL[t];
+    else if (t === "hundred") cur = (cur || 1) * 100;
+    else if (t === "thousand") { total += (cur || 1) * 1000; cur = 0; }
+    else return null;
+  }
+  const n = total + cur;
+  return Number.isInteger(n) && n <= 9999 ? n : null;
+}
+const WORD_RUN = new RegExp(`\\b(?:(?:${[...Object.keys(WORD_VAL), "hundred", "thousand"].join("|")})(?:(?:[\\s-]+(?:and[\\s]+)?)(?=(?:${[...Object.keys(WORD_VAL), "hundred", "thousand"].join("|")})\\b))?)+\\b`, "gi");
+function numbersIn(line) {
+  const out = new Set();
+  for (const m of line.matchAll(/(?<![\d$.,])\d{1,3}(?:,\d{3})+(?![\d,]|\.\d)|(?<![\d$.,])\d+(?![\d,]|\.\d)/g)) out.add(Number(m[0].replace(/,/g, "")));
+  for (const m of line.matchAll(WORD_RUN)) { const n = wordsToNumber(m[0]); if (n !== null && n > 0) out.add(n); }
+  return [...out];
+}
+function candidateValues(kind, line) {
+  if (kind === "money") return [...line.matchAll(/\$\s?([\d,]+(?:\.\d{2})?)/g)].map((m) => Number(m[1].replace(/,/g, ""))).filter(Number.isFinite);
+  if (kind === "date") {
+    const out = [];
+    for (const m of line.matchAll(/\b([A-Z][a-z]+) (\d{1,2})(?:st|nd|rd|th)?,? (\d{4})\b/g)) { const v = parseValue("date", `${m[1]} ${m[2]}, ${m[3]}`); if (v) out.push(v); }
+    for (const m of line.matchAll(/\b(\d{1,2}) ([A-Z][a-z]+),? (\d{4})\b/g)) { const v = parseValue("date", `${m[2]} ${m[1]}, ${m[3]}`); if (v) out.push(v); }
+    return out;
+  }
+  if (kind === "percent") {
+    const out = [...line.matchAll(/(\d+(?:\.\d+)?)\s?(?:%|per ?cent)/gi)].map((m) => Number(m[1]));
+    return [...out, ...numbersIn(line)];
+  }
+  return numbersIn(line);
+}
+// How far the figure sits from a word naming this kind of fact (smaller is closer).
+function nounDistance(type, quote, value) {
+  const re = FACT_WORDS[type.key]; if (!re) return Infinity;
+  const q = String(quote).toLowerCase().replace(/\s+/g, " ");
+  const words = [...q.matchAll(re)].map((m) => [m.index, m.index + m[0].length]);
+  let best = Infinity;
+  for (const [ps, pe] of valuePositions(type.kind, value, quote)) for (const [s, e] of words) best = Math.min(best, s >= pe ? s - pe : Math.max(0, ps - e));
+  return best;
+}
+export function extractPlain(doc) {
+  const facts = [];
+  doc.text.split("\n").forEach((line) => {
+    if (!line.trim() || /^#/.test(line)) return;
+    const unitNo = (line.match(/\bunit (\d{2,5})\b/i) || [])[1];
+    const offers = [];
+    for (const type of FACT_TYPES) {
+      if (type.single) continue;
+      if (type.perUnit && !unitNo) continue;
+      if (type.key === "budget_total" && (unitNo || /\bmonth/i.test(line))) continue;
+      for (const v of new Set(candidateValues(type.kind, line))) {
+        if (type.kind === "date" ? !v : !Number.isFinite(v)) continue;
+        if (!valueInQuote(type.kind, v, line) || !quoteMentions(type, line, v)) continue;
+        // Periods need their unit next to the figure ("10 days", "twelve (12) months"); section numbers never count.
+        if ((type.kind === "days" || type.kind === "months") && !valuePositions(type.kind, v, line).some(([, e]) => new RegExp(`^\\)?\\s*(?:\\(\\d+\\)\\s*)?(?:business |calendar |clear )?${type.kind === "days" ? "days?" : "months?"}\\b`).test(line.toLowerCase().replace(/\s+/g, " ").slice(e)))) continue;
+        if (new RegExp(`^\\s*${v}(?:\\.\\d+)*[.)]\\s`).test(line)) continue;
+        // "2 parking spaces per suite" is a rate, not the building's count.
+        if (type.kind === "count" && type.key !== "pet_limit" && valuePositions(type.kind, v, line).every(([, e]) => /^[^.,;\d]{0,30}\bper (unit|suite|home|owner|dwelling)\b/.test(line.toLowerCase().slice(e)))) continue;
+        offers.push({ type, v, d: nounDistance(type, line, v) });
+      }
+    }
+    // One figure, one meaning: where two kinds claim the same figure, the nearer naming word wins.
+    for (const o of offers) {
+      if (offers.some((x) => x !== o && x.v === o.v && x.type.kind === o.type.kind && x.d < o.d)) continue;
+      facts.push({ docId: doc.id, key: o.type.perUnit ? `${o.type.key}:${unitNo}` : o.type.key, quote: line.trim(), value: o.v, source: "model:plain-reader" });
+    }
+  });
+  return facts;
 }
 
 // ---------------------------------------------------------------------------
@@ -921,9 +1002,12 @@ export function readOwnDocument(text, name = "your document", proposed = []) {
   const doc = { id: "own", text: body };
   const ref = extractReference([doc]).map((f) => verifyFact(f, [doc])).filter((r) => r.ok).map((r) => r.fact);
   const refKeys = new Set(ref.map((f) => `${f.key}|${f.line}|${f.value}`));
+  const plain = extractPlain(doc).filter((f) => !ref.some((r) => r.key === f.key && r.quote.trim() === f.quote && r.value === f.value));
   const checked = proposed.map((f) => verifyFact({ ...f, docId: "own" }, [doc]));
+  const plainOk = plain.map((f) => verifyFact(f, [doc])).filter((r) => r.ok).map((r) => ({ ...r.fact, source: "plain", check: "figure-in-quote" }));
+  plainOk.forEach((f) => refKeys.add(`${f.key}|${f.line}|${f.value}`));
   const ai = checked.filter((r) => r.ok).map((r) => r.fact).filter((f) => !refKeys.has(`${f.key}|${f.line}|${f.value}`));
-  const facts = [...ref, ...ai];
+  const facts = [...ref, ...plainOk, ...ai];
   const { findings, passed } = compare(facts, [doc]);
   const kinds = FACT_TYPES.filter((t) => !t.single);
   const found = kinds.map((t) => {

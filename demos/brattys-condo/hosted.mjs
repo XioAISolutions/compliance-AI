@@ -35,8 +35,12 @@ function checkedGpuReply(kind, payload, reply) {
   const bad = { status: 503, body: { error: "The private GPU did not answer. Please try again." } };
   if (reply?.status !== 200) return bad;
   if (kind === "read") {
-    if (!reply.body?.report || typeof reply.body.model !== "string") return bad;
-    return { status: 200, body: reply.body };
+    if (typeof reply.body?.model !== "string") return bad;
+    // Never take the worker's report on trust: re-check every figure it proposes against the file here.
+    // A worker on older code sends only its report; then the built-in readers run here and its count is shown.
+    const facts = Array.isArray(reply.body.facts) ? reply.body.facts.slice(0, 300).filter((f) => f && typeof f.quote === "string" && typeof f.key === "string").map((f) => ({ key: f.key, value: f.value, quote: f.quote.slice(0, 600), source: `model:${String(reply.body.model).slice(0, 60)}` })) : [];
+    const report = readOwnDocument(payload.text, payload.name, facts);
+    return { status: 200, body: { report, model: String(reply.body.model).slice(0, 100), candidates: facts.length || Number(reply.body.candidates) || 0, accepted: report.ai ? report.ai.accepted : 0, rechecked: Boolean(facts.length) } };
   }
   if (typeof reply.body?.answer !== "string" || !Array.isArray(reply.body.cites)) return bad;
   const { kept, dropped } = checkQuotes(reply.body.cites, payload.docs);
@@ -158,8 +162,8 @@ async function handle(req, res) {
       if (LOCAL) {
         const docs = [{ id: "own", text: body.text }];
         const facts = await withDeskLease(() => extractWithModel(docs, { baseUrl: DESK_OLLAMA + "/v1", model: DESK_MODEL }));
-        const accepted = facts.filter((f) => verifyFact(f, docs).ok);
-        return json(res, 200, { report: readOwnDocument(body.text, name, accepted), model: DESK_MODEL, candidates: facts.length, accepted: accepted.length });
+        const report = readOwnDocument(body.text, name, facts);
+        return json(res, 200, { report, facts: facts.map(({ key, value, quote }) => ({ key, value, quote })), model: DESK_MODEL, candidates: facts.length, accepted: report.ai ? report.ai.accepted : 0 });
       }
       const queued = gpu.enqueue("read", { text: body.text, name });
       return queued.id ? json(res, 202, { id: queued.id }) : json(res, queued.status, { error: queued.error });

@@ -163,6 +163,7 @@
   .ez-doc .dq mark { background:var(--hl); padding:0 3px; font-weight:700 }
   .ez-why { background:var(--warnbg); border-radius:12px; padding:14px 18px; margin:14px 0 }
   .ez-why b { display:block; margin-bottom:2px }
+  .ez-act .ez-rest { display:block; margin:8px auto 0; text-align:center }
   .ez-more summary { cursor:pointer; color:var(--accent); font-weight:600; padding:8px 0 }
   .ez-more[open] summary { margin-bottom:6px }
   .ez-done { background:var(--okbg); border-radius:12px; padding:14px 18px; margin:14px 0 }
@@ -1546,10 +1547,9 @@ function renderEasy() {
       ${ezPrecBox(f)}
       ${call ? `<div class="ez-done">You chose: <b>${esc(DECISIONS[call])}</b></div>` : ""}
       <p style="margin-top:4px">${easyIdx > 0 ? `<button class="ez-small" data-ez="back">Go back</button>` : `<button class="ez-small" data-ez="home">Back to the start</button>`}${call ? `<button class="ez-small" data-ez="skip">Keep my choice and go on</button>` : ""}${readBtn()}<button class="ez-small" data-ez="ask">Ask Grace about this</button></p>
-      ${(() => { const rest = items.filter((x, k) => k !== easyIdx && !decisions[x.key]).length; return easyIdx >= 3 && rest ? `<p><button class="ez-small" data-ez="raise-rest">Put this one and the other ${rest} on the fix list too</button></p>` : ""; })()}
       <div class="ez-act"><p>What would you like to do?</p>
       <button class="ez-big ez-go" data-ez="raise">Fix it before buyers see it<small>It goes on the fix list</small></button>
-      <button class="ez-big ez-alt" data-ez="note">Leave it, note it on the file</button></div>
+      <button class="ez-big ez-alt" data-ez="note">Leave it, note it on the file</button>${(() => { const rest = items.filter((x, k) => k !== easyIdx && !decisions[x.key]).length; return easyIdx >= 3 && rest ? `<button class="ez-small ez-rest" data-ez="raise-rest">Or put this one and the other ${rest} on the fix list</button>` : ""; })()}</div>
       `;
   } else if (easyIdx === n) {
     h = renderRules();
@@ -1589,7 +1589,8 @@ function renderEasy() {
         ${keyMode ? `<button class="ez-big ez-go" data-ez="sign"${p.left ? " disabled" : ""}>${esc(signLabel(signNames.preparer || preparer, signNames.approver))}<small>Opens Face ID, Touch ID or Windows Hello</small></button>
           <p><button class="ez-small" data-ez="typed">Can't use a device key here? Type names instead</button></p>`
         : `<button class="ez-big ez-go" data-ez="approve"${p.left ? " disabled" : ""}>Approve</button>${KEY_OK ? `<p><button class="ez-small" data-ez="keys">Use device keys instead</button></p>` : ""}`}`}
-      <p style="margin-top:18px"><button class="ez-small" data-ez="back">Go back</button><button class="ez-small" data-ez="dates">Key dates</button><button class="ez-small" data-ez="record">Record of how AI was used</button><button class="ez-small" data-ez="restart">Start again</button><button class="ez-small" data-ez="trick">Try to trick Grace</button><button class="ez-small" data-ez="check">How can I check Grace's work?</button>${readBtn()}${SHAREABLE ? `<button class="ez-small" data-ez="share">Send this to a colleague</button>` : ""}</p>
+      <p style="margin-top:18px"><button class="ez-small" data-ez="back">Go back</button><button class="ez-small" data-ez="restart">Start again</button>${SHAREABLE ? `<button class="ez-small" data-ez="share">Send this to a colleague</button>` : ""}</p>
+      <details class="ez-more"><summary>More</summary><p><button class="ez-small" data-ez="dates">Key dates</button><button class="ez-small" data-ez="record">Record of how AI was used</button><button class="ez-small" data-ez="trick">Try to trick Grace</button><button class="ez-small" data-ez="how">How Grace works, and how to check her</button></p></details>
       <p class="muted" id="ez-share-box"></p>`;
   }
   ezFlashMsg = "";

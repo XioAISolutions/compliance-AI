@@ -873,6 +873,7 @@ export function signoffNote(approval) {
     const p = approval.signatures.preparer, a = approval.signatures.approver;
     return `Both signed with their own device key (Face ID, Touch ID, Windows Hello or a security key): ${approval.preparedBy}, key ${p.print}; ${approval.reviewer}, key ${a.print}. Each signature covers this exact report and these calls.`;
   }
+  if (approval.method === "solo") return "One name typed on the demo. In the firm's version two lawyers sign off, each with their own device key.";
   return "Names were typed, not confirmed with a device key.";
 }
 

@@ -163,6 +163,8 @@
   .ez-doc .dq mark { background:var(--hl); padding:0 3px; font-weight:700 }
   .ez-why { background:var(--warnbg); border-radius:12px; padding:14px 18px; margin:14px 0 }
   .ez-why b { display:block; margin-bottom:2px }
+  .ez-more summary { cursor:pointer; color:var(--accent); font-weight:600; padding:8px 0 }
+  .ez-more[open] summary { margin-bottom:6px }
   .ez-done { background:var(--okbg); border-radius:12px; padding:14px 18px; margin:14px 0 }
   .ez input[type=text] { width:100%; font-size:1.05em; padding:16px; border:2px solid #9aa3b5; border-radius:12px; margin-top:8px; background:#fff }
   .ez-letter { white-space:pre-wrap; background:#fff; border:2px solid var(--line); border-radius:12px; padding:16px; font:.82em/1.55 Georgia, serif; max-height:340px; overflow:auto; margin:10px 0 }
@@ -679,6 +681,15 @@ function setPreparer(name) {
   name = String(name || "").trim().slice(0, 60); if (!name || name === preparer) return !!name;
   preparer = name; log_("report.prepared", { reason: `Prepared by ${name}` }); return true;
 }
+function approveSolo(name) {
+  name = String(name || "").trim(); approveError = "";
+  if (!name) { approveError = "Type your name to approve."; return false; }
+  approval = { reviewer: name, preparedBy: "", ts: new Date().toISOString(), reportHash: reportHash(result), decisions: JSON.stringify(decisions), method: "solo" };
+  log_("report.approved", { reviewer: name, reportHash: approval.reportHash, method: "one name typed, demo sign-off" });
+  $("reviewer").value = name;
+  renderProgress(); renderSheet();
+  return true;
+}
 function approveAs(name, prep, sigs) {
   name = String(name || "").trim(); approveError = ""; if (!name) return false;
   if (keyMode && !sigs) { approveError = "Each person signs with their own device key. Use the sign-off buttons."; if (!document.body.classList.contains("easy")) { graceSay({ text: "Sign-off now needs each lawyer's own device key (Face ID, Touch ID, Windows Hello or a security key), so nobody can sign in someone else's name. I've opened the sign-off for you." }); openSheet(); } return false; }
@@ -699,10 +710,12 @@ function approveAs(name, prep, sigs) {
 // this page keeps only its public half, in this browser. Nothing is sent anywhere.
 const KEYS_LS = "grace-demo-keys";
 const KEY_OK = typeof PublicKeyCredential !== "undefined" && !!navigator.credentials && window.isSecureContext && /^https?:$/.test(location.protocol);
+let firmSignoff = false; // the demo signs off with one name; "Firm sign-off" shows the two-person, device-key version
 let keyMode = KEY_OK, signed = { preparer: null, approver: null }, signMsg = "", signBusy = false, signNames = { preparer: "", approver: "" };
 const savedKeys = () => { try { return JSON.parse(localStorage.getItem(KEYS_LS) || "[]"); } catch { return []; } };
 const keyFor = (name) => savedKeys().find((k) => sameName(k.name, name));
 const ROLE_WORD = { preparer: "prepared", approver: "approved" };
+function keyModeSigning() { return Boolean(signed.preparer || signed.approver); }
 function signedNow(role) { const s = signed[role]; return s && s.reportHash === reportHash(result) && s.decisions === JSON.stringify(decisions) ? s : null; }
 function signPlan(prep, appr) {
   prep = String(prep || "").trim(); appr = String(appr || "").trim();
@@ -817,7 +830,7 @@ function registerSheets() {
 }
 function renderSheet() {
   const ok = unlocked(); const st = $("ex-state");
-  if (ok) { st.className = "state okk"; st.textContent = `Prepared by ${approval.preparedBy}, approved by ${approval.reviewer}. ${signoffNote(approval)} Every export below is built from this exact report and your calls.`; }
+  if (ok) { st.className = "state okk"; st.textContent = `${approval.preparedBy ? `Prepared by ${approval.preparedBy}, approved` : "Approved"} by ${approval.reviewer}. ${signoffNote(approval)} Every export below is built from this exact report and your calls.`; }
   else if (approval) { st.className = "state lock"; st.textContent = `Something changed after ${approval.reviewer} approved, so downloads are locked until a lawyer approves again. You can still read everything.`; }
   else { const p = progress(result, decisions); st.className = "state lock"; st.textContent = p.left && p.decided ? `Downloads unlock when two people sign off: whoever prepared it, and a different lawyer who approves. You've decided ${p.decided} of ${p.total} items. You can read everything now.` : "Downloads unlock when two people sign off: whoever prepared it, and a different lawyer who approves. You can read everything now."; }
   if ($("approve")) $("approve").textContent = keyMode ? signLabel($("preparer").value, $("reviewer").value) : "Approve";
@@ -848,7 +861,7 @@ function download(kind) {
 }
 function buildPrint() {
   const p = progress(result, decisions);
-  $("print").innerHTML = `<h1>Maple Ridge Towers: disclosure package review</h1><p>Prepared by ${esc(approval.preparedBy || "")}. Approved by ${esc(approval.reviewer)} on ${esc(approval.ts.slice(0, 16).replace("T", " "))} UTC. ${result.findings.length} items: ${p.raise} to fix before the package goes out, ${p.note} noted on file. Report fingerprint ${esc(approval.reportHash)}. Fictional demonstration data.</p>
+  $("print").innerHTML = `<h1>Maple Ridge Towers: disclosure package review</h1><p>${approval.preparedBy ? `Prepared by ${esc(approval.preparedBy)}. ` : ""}Approved by ${esc(approval.reviewer)} on ${esc(approval.ts.slice(0, 16).replace("T", " "))} UTC. ${result.findings.length} items: ${p.raise} to fix before the package goes out, ${p.note} noted on file. Report fingerprint ${esc(approval.reportHash)}. Fictional demonstration data.</p>
   <h2>Items</h2>${byPriority(result.findings).map((f) => `<div class="item"><b>${f.number}. ${esc(f.label)}</b> (${esc(f.severity)}). Lawyer's call: ${esc(CALL(f.key))}.${f.sources.map((s) => `<blockquote>${esc(docName(s.docId))}, line ${s.line}: “${esc(s.quote)}”</blockquote>`).join("")}<div>Why it matters: ${esc(f.why)}</div></div>`).join("")}
   <h2>Firm checklist</h2>${(result.checklist || []).map((c) => `<div class="item"><b>${c.status === "met" ? "Met" : c.status === "missing" ? "Missing" : "Not met"}: ${esc(c.label)}</b>. ${esc(c.detail)}${c.sources.filter((x) => !x.ok).map((x) => `<blockquote>${esc(docName(x.docId))}, line ${x.line}: “${esc(x.quote)}”</blockquote>`).join("")}</div>`).join("")}
   <h2>Defined terms and schedules</h2>${((result.terms || {}).items || []).map((x) => `<div class="item"><b>${esc(cap(termText(x)))}</b><blockquote>${esc(docName(x.docId))}, line ${x.line}: “${esc(x.quote)}”</blockquote></div>`).join("") || "<p>Nothing to fix.</p>"}
@@ -881,7 +894,7 @@ if (VOICE) {
 }
 // Speaking to Grace uses the browser's own speech recognition, shown only where the browser has it.
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-if (SR && (VOICE || LIVE)) {
+if (SR && VOICE && false) { // hidden: browser speech recognition was unreliable for partners
   $("mic").hidden = false;
   let rec = null;
   $("mic").onclick = () => {
@@ -941,7 +954,7 @@ document.addEventListener("click", (e) => {
   if (ds.openExport) return openSheet(EX[ds.openExport] ? ds.openExport : null);
   if (el.classList.contains("g-approve")) { const inp = el.parentElement.querySelector(".g-name"), pp = el.parentElement.querySelector(".g-prep"); if (!approveAs(inp.value, pp ? pp.value : undefined)) (preparer ? inp : pp || inp).focus(); }
 });
-document.addEventListener("keydown", (e) => {
+document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "ez-solo") { const b = document.querySelector('[data-ez="solo"]'); if (b && !b.disabled) b.click(); return; }
   if (e.key === "Escape") $("sheet").hidden = true;
   if (e.key === "Enter" && e.target.classList && e.target.classList.contains("g-name")) { const pp = e.target.parentElement.querySelector(".g-prep"); approveAs(e.target.value, pp ? pp.value : undefined); }
   if (e.key === "Enter" && e.target.id === "reviewer") $("approve").click();
@@ -1015,23 +1028,27 @@ function renderCheck() {
 // (the playbook idea from Spellbook and LQ.AI). Each result quotes the line it rests on.
 function renderRules() {
   const cl = result.checklist || [], bad = cl.filter((c) => c.status !== "met"), raised = easyItems().filter((f) => decisions[f.key] === "raise").length;
+  const tt = (result.terms || { items: [] }).items, SHOWT = { undefined: "Not defined", unused: "Not used", schedule: "Not attached" };
+  const total = bad.length + tt.length;
+  const termsLi = tt.map((x, k) => `<li class="${x.kind === "unused" ? "miss" : "bad"}"><span class="mk" aria-hidden="true">${x.kind === "unused" ? "?" : "✗"}</span><div><b>${esc(cap(termText(x)))}</b>${ezCard({ docId: x.docId, line: x.line, quote: x.quote, display: SHOWT[x.kind] }, "", k + 20, 0.05)}</div></li>`).join("");
   const call = decisions.checklist;
   const li = cl.map((c) => {
     const cls = c.status === "met" ? "" : c.status === "missing" ? "miss" : "bad", mk = c.status === "met" ? "✓" : c.status === "missing" ? "?" : "✗";
     const cards = c.status === "not_met" ? c.sources.filter((x) => !x.ok).map((x, k) => ezCard(x, "", k, 0.05)).join("") : "";
     return `<li class="${cls}"><span class="mk" aria-hidden="true">${mk}</span><div><b>${esc(c.label)}</b><div class="vals">${c.status === "met" ? "Met. " : c.status === "missing" ? "Missing. " : "Not met. "}${esc(c.detail)}</div>${cards}</div></li>`;
   }).join("");
-  return `<div class="ez-count"><span>Firm checklist</span><span class="ez-chip" title="Items on the fix list so far">On the fix list: ${raised}${call === "raise" ? ` + ${bad.length}` : ""}</span></div>
-    <h2 class="ez-in">Your firm's own checklist</h2>
+  return `${ezFlashMsg ? `<div class="ez-flash" role="status">${esc(ezFlashMsg)}</div>` : ""}<div class="ez-count"><span>Last check</span><span class="ez-chip" title="Items on the fix list so far">On the fix list: ${raised}${call === "raise" ? ` + ${total}` : ""}</span></div>
+    <h2 class="ez-in">Your firm's checklist and the defined terms</h2>
     <p>These are rules your firm sets once, and I check every package against them. ${cl.length ? (bad.length ? `<b>${bad.length} of ${cl.length} are not met.</b>` : `<b>All ${cl.length} are met.</b>`) : "No rules are set yet."}</p>
     <ul class="ez-rules">${li}</ul>
     ${ezRulesMsg ? `<div class="${ezRulesMsg.startsWith("✗") ? "ez-why" : "ez-flash"}" role="status">${esc(ezRulesMsg)}</div>` : ""}
     <p class="muted">${rulesFrom ? `These are the rules from your file ${esc(rulesFrom)}.` : "These are sample rules for the demonstration."} Download them to keep them, and open the file next time.</p>
-    <p><button class="ez-small" data-ez="rules-edit">Change the rules</button><button class="ez-small" data-ez="rules-download">Download these rules</button><button class="ez-small" data-ez="rules-open">Open rules I saved before</button></p>
+    <details class="ez-more"><summary>Change or save the rules</summary><p><button class="ez-small" data-ez="rules-edit">Change the rules</button><button class="ez-small" data-ez="rules-download">Download these rules</button><button class="ez-small" data-ez="rules-open">Open rules I saved before</button></p></details>
+    ${tt.length ? `<h3>Defined terms and schedules</h3><p>A buyer's lawyer will notice a capitalized term that is never defined, or a schedule that isn't attached. <b>${tt.length} to look at.</b> I find these by pattern, so please confirm each one.</p><ul class="ez-rules">${termsLi}</ul>` : ""}
     ${call ? `<div class="ez-done">You chose: <b>${call === "raise" ? "Put them on the fix list" : "Note it on the file"}</b></div>` : ""}
     <p style="margin-top:4px"><button class="ez-small" data-ez="back">Go back</button>${call ? `<button class="ez-small" data-ez="skip">Keep my choice and go on</button>` : ""}${readBtn()}</p>
-    <div class="ez-act">${bad.length ? `<p>What would you like to do?</p>
-      <button class="ez-big ez-go" data-ez="rules-fix">Put the ${bad.length} on the fix list<small>In their own section, after the disagreements</small></button>
+    <div class="ez-act">${total ? `<p>What would you like to do?</p>
+      <button class="ez-big ez-go" data-ez="rules-fix">Put the ${total} on the fix list<small>In their own sections, after the disagreements</small></button>
       <button class="ez-big ez-alt" data-ez="rules-note">Leave them off, note it on the file</button>` : `<button class="ez-big ez-go" data-ez="skip">Go on</button>`}</div>`;
 }
 function renderRulesEdit() {
@@ -1153,7 +1170,7 @@ function renderHow() {
       <li>The same checks, word-for-word quotes, two-person sign-off and sealed record as here, with each lawyer's device key tied to their firm login.</li>
       <li>Before anyone relies on it, the blind test is run on one of your own closed projects.</li>
       <li>Your firm decides who can use it.</li></ul></div>
-    <div class="ez-act"><button class="ez-big ez-go" data-ez="blind">Test me blind</button><button class="ez-big ez-alt" data-ez="how-back">Go back</button></div>`;
+    <div class="ez-act"><button class="ez-big ez-go" data-ez="check">Check her work yourself<small>Try a made-up quote, see everything compared</small></button><button class="ez-big ez-alt" data-ez="blind">Test her blind</button><button class="ez-big ez-alt" data-ez="how-back">Go back</button></div>`;
 }
 // One of the lawyer's own documents, read on its own (never mixed into the sample review).
 function renderOwn() {
@@ -1457,7 +1474,7 @@ function screenWords() {
   return `All ${n} done. You put ${p.raise} on the fix list, and noted ${p.note} on the file. ${unlocked() ? "Your documents are ready to download." : "Type your name to approve the fix list."}`;
 }
 const TTS = typeof window !== "undefined" && "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
-const CAN_READ = TTS || VOICE;
+const CAN_READ = false; // read-aloud is hidden: a robotic voice put partners off (TTS || VOICE)
 function pickVoice() {
   const vs = speechSynthesis.getVoices() || [];
   const nice = /samantha|karen|moira|tessa|serena|aria|jenny|zira|female|google uk english female|libby|sonia/i;
@@ -1511,8 +1528,8 @@ function renderEasy() {
       <p class="${after(2.7)}">I'll show you each one, with the exact sentences side by side. You decide what to fix before buyers see it. Then I check your firm's own checklist and the defined terms, and write the fix list for your drafting team, for you to approve.</p>
       <p class="muted${after(2.7)}">About five minutes. Nothing to install, no sign-in. The documents are made up for this demonstration. ${LIVE ? `Open questions and selected text go ${LOCAL_MODEL ? "to the local model" : (MODEL_READ ? ROUTE : "through this hosted service to the AI model")}.` : VOICE ? "Read-aloud sends words on screen to a voice service." : "Nothing you do here is sent anywhere."}</p>
       <div class="ez-act${anim ? ` ez-in" style="animation-delay:2.9s` : ""}"><button class="ez-big ez-go" data-ez="next">Show me the first one</button>
-      <button class="ez-big ez-alt" data-ez="blind">Or first, test Grace blind<small>She checks a clean copy, then finds mistakes hidden at random</small></button></div>
-      <p style="margin-top:22px"><button class="ez-small" data-ez="dates">Key dates and deadlines</button><button class="ez-small" data-ez="own">Try one of your own documents</button><button class="ez-small" data-ez="how">How Grace works</button><button class="ez-small" data-ez="check">How can I check Grace's work?</button><button class="ez-small" data-ez="big">${document.body.classList.contains("big") ? "Smaller text" : "Larger text"}</button>${readBtn()}${SHAREABLE ? `<button class="ez-small" data-ez="share">Send this to a colleague</button>` : ""}</p>
+      <button class="ez-big ez-alt" data-ez="own">Try one of your own documents<small>PDF, Word or text</small></button></div>
+      <details class="ez-more" style="margin-top:22px"><summary>More</summary><p><button class="ez-small" data-ez="blind">Test Grace blind</button><button class="ez-small" data-ez="how">How Grace works, and how to check her</button><button class="ez-small" data-ez="dates">Key dates and deadlines</button>${SHAREABLE ? `<button class="ez-small" data-ez="share">Send this to a colleague</button>` : ""}</p></details>
       <p class="muted" id="ez-share-box"></p>
       <p class="muted" style="margin-top:28px;border-top:1px solid var(--line);padding-top:14px">Made by XIO AI Inc., Toronto. Grace is an AI assistant. A lawyer makes every decision.</p>`;
     ezWelcomed = true;
@@ -1529,6 +1546,7 @@ function renderEasy() {
       ${ezPrecBox(f)}
       ${call ? `<div class="ez-done">You chose: <b>${esc(DECISIONS[call])}</b></div>` : ""}
       <p style="margin-top:4px">${easyIdx > 0 ? `<button class="ez-small" data-ez="back">Go back</button>` : `<button class="ez-small" data-ez="home">Back to the start</button>`}${call ? `<button class="ez-small" data-ez="skip">Keep my choice and go on</button>` : ""}${readBtn()}<button class="ez-small" data-ez="ask">Ask Grace about this</button></p>
+      ${(() => { const rest = items.filter((x, k) => k !== easyIdx && !decisions[x.key]).length; return easyIdx >= 3 && rest ? `<p><button class="ez-small" data-ez="raise-rest">Put this one and the other ${rest} on the fix list too</button></p>` : ""; })()}
       <div class="ez-act"><p>What would you like to do?</p>
       <button class="ez-big ez-go" data-ez="raise">Fix it before buyers see it<small>It goes on the fix list</small></button>
       <button class="ez-big ez-alt" data-ez="note">Leave it, note it on the file</button></div>
@@ -1536,7 +1554,7 @@ function renderEasy() {
   } else if (easyIdx === n) {
     h = renderRules();
   } else if (easyIdx === n + 1) {
-    h = renderTerms();
+    easyIdx = n; h = renderRules();
   } else {
     const p = progress(result, decisions), ok = unlocked();
     h = `<div class="ez-face"><svg class="ez-tick" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M14 27l8 8 16-17"/></svg><div><b style="font-size:1.25em">All ${n} done.</b><br><span class="muted">I wrote the fix list from your choices.</span></div></div>
@@ -1546,14 +1564,21 @@ function renderEasy() {
       ${p.left ? `<p class="ez-why">${p.left} still need your decision. <button class="ez-small" data-ez="first-open">Show me</button></p>` : ""}
       <p>Here is the start of the fix list I wrote for your drafting team:</p>
       <div class="ez-letter ez-in">${esc(requisitionLetter(result, approval, decisions).split("\n").slice(0, 40).join("\n"))}\n…</div>
-      ${ok ? `<div class="ez-done ez-in">Prepared by <b>${esc(approval.preparedBy)}</b>, approved by <b>${esc(approval.reviewer)}</b>. Your documents are ready.<br><span class="muted">${esc(signoffNote(approval))}</span>${approval.method === "device" ? ` <button class="ez-small" data-ez="check-sigs">Check the signatures</button>` : ""}<span id="ez-sigcheck"></span></div>
+      ${ok ? `<div class="ez-done ez-in">${approval.preparedBy ? `Prepared by <b>${esc(approval.preparedBy)}</b>, approved` : "Approved"} by <b>${esc(approval.reviewer)}</b>. Your documents are ready.<br><span class="muted">${esc(signoffNote(approval))}</span>${approval.method === "device" ? ` <button class="ez-small" data-ez="check-sigs">Check the signatures</button>` : ""}<span id="ez-sigcheck"></span></div>
         <button class="ez-big ez-go" data-ez="dl-letter">Download the fix list<small>Word document</small></button>
-        <button class="ez-big ez-alt" data-ez="dl-pack">Print everything, or save it as a PDF</button>
+        <button class="ez-big ez-alt" data-ez="dl-pack">Print the full review pack, or save it as a PDF<small>Fix list, memo, checks and sign-off in one</small></button>
+        <details class="ez-more"><summary>Other files</summary>
         <button class="ez-big ez-alt" data-ez="dl-client">Download the note to the developer<small>Word document</small></button>
         <button class="ez-big ez-alt" data-ez="dl-register">Download the list of problems<small>Excel spreadsheet</small></button>
         <button class="ez-big ez-alt" data-ez="dl-dates">Add the key dates to your calendar<small>Calendar file with reminders</small></button>
         <button class="ez-big ez-alt" data-ez="dl-record">Download the record of how AI was used<small>Word document, for the matter file</small></button>
-        ${lastCmp && lastCmp.res ? `<button class="ez-big ez-alt" data-ez="dl-changes">Download the change list for the revised version<small>Word document</small></button>` : ""}`
+        ${lastCmp && lastCmp.res ? `<button class="ez-big ez-alt" data-ez="dl-changes">Download the change list for the revised version<small>Word document</small></button>` : ""}</details>`
+      : !firmSignoff && !keyModeSigning() ? `<p><b>${approval ? "Something changed since it was approved. Please approve again." : "Approve it, and your documents are ready."}</b></p>
+        ${approveError ? `<p class="ez-why" role="alert">${esc(approveError)}</p>` : ""}
+        <label class="ez-lbl" for="ez-solo">Your name</label>
+        <input type="text" id="ez-solo" placeholder="The lawyer approving it" value="${esc(signNames.approver)}" autocomplete="off">
+        <button class="ez-big ez-go" data-ez="solo"${p.left ? " disabled" : ""}>Approve</button>
+        <p class="muted">On this demo one name approves. In your firm's version, two lawyers sign off, each with their own Face ID or Windows Hello. <button class="ez-small" data-ez="firm">See the firm's sign-off</button></p>`
       : `<p><b>${approval ? "Something changed since it was approved. Please sign off again." : "Two people sign off: the person who prepared the review, and a different lawyer who approves it."}</b> Nothing can be downloaded until then.</p>
         ${keyMode ? `<p class="muted">Each person signs with their own device key: Face ID, Touch ID, Windows Hello or a security key. The signature covers this exact report and these calls, and any later change shows. The key never leaves the device. On this demo link anyone can set up a key under any name; in the firm's own version each key is tied to the lawyer's firm login, so nobody can sign as someone else.</p>` : `<p class="ez-why">${KEY_OK ? "Typed names: anyone could type any name, so the record marks them as not verified." : "This browser can't use device keys here, so names are typed and the record marks them as not verified."}</p>`}
         ${approveError ? `<p class="ez-why" role="alert">${esc(approveError)}</p>` : ""}${signMsg ? `<p class="ez-done" role="status">${esc(signMsg)}</p>` : ""}
@@ -1683,17 +1708,20 @@ $("easy").addEventListener("click", (e) => {
   if (a === "rules-edit") { ezRulesEdit = { draft: rules.map((r) => ({ ...r })), msg: "" }; return renderEasy(); }
   if (a === "rules") { ezSrc = null; ezCheck = false; ezHow = false; easyIdx = n; return renderEasy(); }
   if (a === "terms-fix" || a === "terms-note") { decisions.terms = a === "terms-fix" ? "raise" : "note"; log_("item.decided", { reason: `Defined terms: ${a === "terms-fix" ? "put on the fix list" : "note on file"}` }); renderIssues(); renderSheet(); easyIdx = n + 2; return renderEasy(); }
-  if (a === "rules-fix" || a === "rules-note") { decisions.checklist = a === "rules-fix" ? "raise" : "note"; log_("item.decided", { reason: `Firm checklist: ${a === "rules-fix" ? "put the rules not met on the fix list" : "note on file"}` }); renderIssues(); renderSheet(); ezFlashMsg = ""; easyIdx = n + 1; return renderEasy(); }
+  if (a === "rules-fix" || a === "rules-note") { decisions.checklist = a === "rules-fix" ? "raise" : "note"; if (((result.terms || {}).items || []).length) decisions.terms = decisions.checklist; log_("item.decided", { reason: `Firm checklist: ${a === "rules-fix" ? "put the rules not met on the fix list" : "note on file"}` }); renderIssues(); renderSheet(); ezFlashMsg = ""; easyIdx = n + 2; return renderEasy(); }
   if (a === "src") { ezSrc = { docId: b.dataset.doc, line: +b.dataset.line, from: easyIdx }; return renderEasy(); }
   if (a === "src-back") { ezSrc = null; return renderEasy(); }
-  if (a === "check") { ezCheck = true; return renderEasy(); }
+  if (a === "check") { ezHow = false; ezBlind = null; ezCheck = true; return renderEasy(); }
   if (a === "check-back") { ezCheck = false; return renderEasy(); }
   ezSrc = null; ezCheck = false;
-  if (a === "next" || a === "skip") { easyIdx++; return renderEasy(); }
+  if (a === "next" || a === "skip") { easyIdx = easyIdx === easyItems().length ? easyIdx + 2 : easyIdx + 1; return renderEasy(); }
   if (a === "back") { easyIdx = Math.max(-1, easyIdx - 1); return renderEasy(); }
   if (a === "home" || a === "restart") { easyIdx = -1; return renderEasy(); }
   if (a === "big") { document.body.classList.toggle("big"); return renderEasy(); }
   if (a === "raise" || a === "note") return easyDecide(a);
+  if (a === "solo") { const v = ($("ez-solo") || {}).value || ""; signNames.approver = v; approveSolo(v); return renderEasy(); }
+  if (a === "firm") { firmSignoff = true; return renderEasy(); }
+  if (a === "raise-rest") { const its = easyItems(); const left = its.filter((x) => !decisions[x.key]); left.forEach((x) => { decisions[x.key] = "raise"; }); log_("item.decided", { reason: `${left.length} remaining items put on the fix list together` }); renderProgress(); renderIssues(); renderSheet(); ezFlashMsg = `✓ ${left.length} added to the fix list. You can change any of them in the full view.`; easyIdx = its.length; return renderEasy(); }
   if (a === "share") return shareLink();
   if (a === "first-open") { const items = easyItems(); easyIdx = items.findIndex((f) => !decisions[f.key]); return renderEasy(); }
   if (a === "sign") { const pv = $("ez-prep").value, av = $("ez-name").value; approveError = ""; signMsg = ""; signStep(pv, av).then((r) => { if (r.err) approveError = r.err; else signMsg = r.msg || ""; signNames = { preparer: pv, approver: av }; renderEasy(); }); return; }

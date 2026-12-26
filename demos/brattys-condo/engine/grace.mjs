@@ -446,7 +446,7 @@ export function requisitionLetter(result, approval, decisions = {}) {
     "Please send the corrected documents back for review before anything is delivered.",
     "",
     approval && approval.reviewer ? approval.reviewer : "[Reviewing lawyer]",
-    ...(approval && approval.preparedBy ? [`Prepared by ${approval.preparedBy}; approved by ${approval.reviewer}.${approval.method ? " " + signoffNote(approval) : ""}`] : []),
+    ...(approval ? [`${approval.preparedBy ? `Prepared by ${approval.preparedBy}; approved` : "Approved"} by ${approval.reviewer}.${approval.method ? " " + signoffNote(approval) : ""}`] : []),
   ].join("\n");
 }
 

@@ -21,7 +21,7 @@ export function aiUseRecord(c) {
     ] },
     { h: "Where the documents went", p: [whereText, readText].filter(Boolean) },
     { h: "Who reviewed and decided", p: approval ? [
-      `Prepared by ${approval.preparedBy}; approved by ${approval.reviewer} on ${String(approval.ts).slice(0, 16).replace("T", " ")} UTC.`,
+      `${approval.preparedBy ? `Prepared by ${approval.preparedBy}; approved` : "Approved"} by ${approval.reviewer} on ${String(approval.ts).slice(0, 16).replace("T", " ")} UTC.`,
       signoffNote(approval),
       `The lawyer made every call: ${raise} for the fix list, ${note} noted on the file.`,
     ] : ["Not yet signed off. Downloads stay locked until two people sign off."] },

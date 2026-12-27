@@ -20,7 +20,9 @@ export function render(mode, opts = {}) {
     : "This file uses the checker's own pattern reader, which is written for this fictional package. On the firm's machine, a local AI model reads real documents in any wording, and its reading goes through the same word-for-word check.";
   const html = readFileSync(`${root}web/app.html`, "utf8");
   // On the hosted link, the PDF reader (pdf.js) loads from this same site when a PDF is opened.
-  const cspFinal = mode === "hosted" || mode === "server" ? csp.replace("script-src 'unsafe-inline'", "script-src 'unsafe-inline' 'self'; worker-src 'self'") : csp;
+  const cspPdf = mode === "hosted" || mode === "server" ? csp.replace("script-src 'unsafe-inline'", "script-src 'unsafe-inline' 'self'; worker-src 'self'") : csp;
+  // On the hosted link, Grace's recorded lines play from this same site.
+  const cspFinal = mode === "hosted" ? cspPdf.replace("media-src blob: data:", "media-src 'self' blob: data:") : cspPdf;
   const face = "data:image/jpeg;base64," + readFileSync(`${root}web/assets/grace-face-160.jpg`).toString("base64");
   const hosted = mode === "hosted";
   return (hosted ? html.replace('<meta name="viewport"', '<meta name="robots" content="noindex, nofollow">\n<meta name="viewport"') : html)
@@ -29,6 +31,7 @@ export function render(mode, opts = {}) {
     .replaceAll("__FACE__", face)
     .replace("__LIVE__", (hosted || mode === "server") && opts.live ? "true" : "false")
     .replace("__VOICE__", hosted && opts.voice ? "true" : "false")
+    .replace("__CLIPS__", hosted ? "true" : "false")
     .replace("__LOCAL_MODEL__", opts.localModel ? "true" : "false")
     .replace("__MODEL_READ__", opts.modelRead ? "true" : "false")
     .replace("__LIMIT_READER__", limit)

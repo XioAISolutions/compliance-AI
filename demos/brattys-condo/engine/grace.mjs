@@ -159,7 +159,7 @@ export function ask(question, state) {
     const r = verifyFact(fake, docs);
     return {
       kind: "trap", trapRejected: !r.ok, trapReason: r.reason,
-      text: `Let's test it. I just told the checker that the declaration says: "${fake.quote}" The checker searched the declaration for those exact words and ${r.ok ? "accepted it" : `rejected it, because it ${r.reason}`}. Anything I can't quote word for word never reaches you. This is the failure behind Ko v. Li, 2025 ONSC 2965, where counsel relied on cases that did not exist.`,
+      text: `Here is a test. I just told the checker that the declaration says: "${fake.quote}" The checker searched the declaration for those exact words and ${r.ok ? "accepted it" : `rejected it, because it ${r.reason}`}. Anything I can't quote word for word never reaches you. This is the failure behind Ko v. Li, 2025 ONSC 2965, where counsel relied on cases that did not exist.`,
       chips: chips("Can you make something up?"),
     };
   }
@@ -231,7 +231,7 @@ export function ask(question, state) {
     }
     const labels = FACT_TYPES.filter((t) => keys.includes(t.key)).map((t) => t.label);
     const ok = result.passed.filter((p) => labels.some((l) => p.label.startsWith(l)));
-    if (ok.length) return { kind: "topic", text: `No problem there. ${ok.map((p) => `${p.label}. ${p.detail}`).join(" ")}`, chips: chips() };
+    if (ok.length) return { kind: "topic", text: `The documents agree on this point. ${ok.map((p) => `${p.label}. ${p.detail}`).join(" ")}`, chips: chips() };
     return { kind: "topic", text: "I didn't find that stated in these documents, so I have nothing to compare.", chips: chips() };
   }
 

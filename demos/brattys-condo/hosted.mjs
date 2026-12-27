@@ -8,7 +8,7 @@
 // Without them the page is fully static and blocked from making any request.
 // The private GPU can also read explicitly submitted text. Jobs are held briefly in memory.
 import { createServer } from "node:http";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { timingSafeEqual } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import { render } from "./scripts/render.mjs";
@@ -56,6 +56,22 @@ function checkedGpuReply(kind, payload, reply) {
 
 const page = render("hosted", { live: LIVE, voice: VOICE, localModel: LOCAL, modelRead: LOCAL || GPU });
 const OG_PNG = readFileSync(new URL("./web/assets/og.png", import.meta.url));
+// Grace's recorded lines (made once with ElevenLabs). Served as plain files, so listening needs no key and sends nothing.
+const CLIP_DIR = new URL("./web/assets/voice/", import.meta.url);
+const CLIPS = Object.fromEntries(readdirSync(CLIP_DIR).filter((f) => /^[a-z0-9]+\.mp3$/.test(f)).map((f) => ["/voice/" + f, readFileSync(new URL(f, CLIP_DIR))]));
+function sendClip(req, res, buf) {
+  const head = { "content-type": "audio/mpeg", "accept-ranges": "bytes", "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff" };
+  const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ""));
+  if (m && (m[1] || m[2])) {
+    let start = m[1] ? Number(m[1]) : Math.max(0, buf.length - Number(m[2]));
+    let end = m[1] && m[2] ? Math.min(Number(m[2]), buf.length - 1) : buf.length - 1;
+    if (start > end || start >= buf.length) { res.writeHead(416, { "content-range": `bytes */${buf.length}` }); return res.end(); }
+    res.writeHead(206, { ...head, "content-range": `bytes ${start}-${end}/${buf.length}`, "content-length": end - start + 1 });
+    return res.end(req.method === "HEAD" ? undefined : buf.subarray(start, end + 1));
+  }
+  res.writeHead(200, { ...head, "content-length": buf.length });
+  return res.end(req.method === "HEAD" ? undefined : buf);
+}
 const PDFJS = new URL("./node_modules/pdfjs-dist/legacy/build/", import.meta.url);
 const VENDOR = { "/vendor/pdf.min.mjs": readFileSync(new URL("pdf.min.mjs", PDFJS)), "/vendor/pdf.worker.min.mjs": readFileSync(new URL("pdf.worker.min.mjs", PDFJS)) };
 // Link preview for Outlook, Teams, Slack and iMessage. The host only fills meta tags, and is checked first.
@@ -64,7 +80,7 @@ function pageFor(req) {
   if (!/^[a-z0-9.-]+(:\d{2,5})?$/i.test(host)) return page;
   const origin = `https://${host}`;
   const t = "Grace: condo disclosure check (5-minute demo)";
-  const d = "Five condo documents, twelve places they don't agree. Catch them before a buyer's lawyer does, and get the fix list written for you. Fictional documents, nothing to install, no sign-in.";
+  const d = "Five condo documents, twelve places they don't agree. Catch them before a buyer's lawyer does, with each correction drafted for your review. Fictional documents, nothing to install, no sign-in.";
   return page.replace("<!--OG-->", [
     `<meta property="og:type" content="website">`, `<meta property="og:site_name" content="XIO AI">`,
     `<meta property="og:title" content="${t}">`, `<meta property="og:description" content="${d}">`,
@@ -75,7 +91,7 @@ function pageFor(req) {
   ].join("\n"));
 }
 const connect = LIVE || VOICE ? "'self'" : "'none'";
-const CSP = `default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'self'; worker-src 'self'; connect-src ${connect}; img-src data:; media-src blob: data:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`;
+const CSP = `default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'self'; worker-src 'self'; connect-src ${connect}; img-src data:; media-src 'self' blob: data:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`;
 
 // Simple per-visitor and per-day limits so a shared link can't run up a bill.
 const hits = new Map(); let day = new Date().toISOString().slice(0, 10); let dayCount = { grace: 0, voice: 0 };
@@ -210,6 +226,7 @@ async function handle(req, res) {
     }
 
     if (req.method !== "GET" && req.method !== "HEAD") { res.writeHead(405); return res.end(); }
+    if (CLIPS[path]) return sendClip(req, res, CLIPS[path]);
     if (path === "/og.png") { res.writeHead(200, { "content-type": "image/png", "cache-control": "public, max-age=86400" }); return res.end(req.method === "HEAD" ? undefined : OG_PNG); }
     if (path !== "/" && path !== "/index.html") { res.writeHead(302, { location: "/" }); return res.end(); }
     res.writeHead(200, {

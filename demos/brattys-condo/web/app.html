@@ -165,7 +165,8 @@
   .ez-why b { display:block; margin-bottom:2px }
   .ez-act .ez-rest { display:block; margin:8px auto 0; text-align:center }
   .ez-act .ez-row { text-align:center; margin:8px 0 0; font-weight:400 }
-  .ez-drafts{margin:14px 0;border:1px solid var(--line);border-radius:12px;padding:6px 14px;background:#fff}
+  @media (max-width:700px){ .ez-act.ez-tall { position:static; background:none } }
+.ez-drafts{margin:14px 0;border:1px solid var(--line);border-radius:12px;padding:6px 14px;background:#fff}
 .ez-drafts summary{cursor:pointer;color:var(--accent);font-weight:600;padding:8px 0}
 .ez-draft-opt{border-top:1px solid var(--line);padding:10px 0}
 .ez-draft-opt.on{background:rgba(13,122,115,.06)}
@@ -1561,7 +1562,7 @@ function redlineHtml(before, after) {
 function ezFixButtons(f) {
   const opts = draftOptions(f).filter((o) => o.changes.length || o.manual.length);
   if (!opts.length) return `<button class="ez-big ez-go" data-ez="raise">Fix it before buyers see it<small>It goes on the fix list</small></button>`;
-  return opts.map((o, i) => { const l = optionLabel(o); return `<button class="ez-big ${i ? "ez-alt" : "ez-go"}" data-ez="raise" data-pick="${esc(String(o.value))}">${esc(l.title)}<small>${esc(l.sub)}. I draft the change.</small></button>`; }).join("")
+  return opts.map((o, i) => { const l = optionLabel(o); return `<button class="ez-big ${i ? "ez-alt" : "ez-go"}" data-ez="raise" data-pick="${esc(String(o.value))}">${esc(l.title)}<small>${esc(l.sub)}</small></button>`; }).join("")
     + `<button class="ez-small ez-rest" data-ez="raise" data-pick="">Fix it, but the client has to confirm the figure first</button>`;
 }
 function correctionsText() {
@@ -1625,7 +1626,7 @@ function renderEasy() {
       ${call ? `<div class="ez-done">You chose: <b>${esc(DECISIONS[call])}</b></div>` : ""}
       <p style="margin-top:4px">${easyIdx > 0 ? `<button class="ez-small" data-ez="back">Go back</button>` : `<button class="ez-small" data-ez="home">Back to the start</button>`}${call ? `<button class="ez-small" data-ez="skip">Keep my choice and go on</button>` : ""}${listenBtn()}${readBtn()}<button class="ez-small" data-ez="ask">Ask Grace about this</button></p>
       ${ezDraftBox(f)}
-      <div class="ez-act"><p>What would you like to do?</p>
+      <div class="ez-act${draftOptions(f).length ? " ez-tall" : ""}"><p>What would you like to do?</p>
       ${ezFixButtons(f)}
       <button class="ez-big ez-alt" data-ez="note">Leave it, note it on the file</button>${(() => { const rest = items.filter((x, k) => k !== easyIdx && !decisions[x.key]).length; return easyIdx >= 3 && rest ? `<button class="ez-small ez-rest" data-ez="raise-rest">Or put this one and the other ${rest} on the fix list</button>` : ""; })()}</div>
       `;

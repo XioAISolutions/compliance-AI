@@ -164,7 +164,18 @@
   .ez-why { background:var(--warnbg); border-radius:12px; padding:14px 18px; margin:14px 0 }
   .ez-why b { display:block; margin-bottom:2px }
   .ez-act .ez-rest { display:block; margin:8px auto 0; text-align:center }
-  .ez-listen svg{width:1em;height:1em;vertical-align:-0.12em;margin-right:6px;fill:currentColor}
+  .ez-act .ez-row { text-align:center; margin:8px 0 0; font-weight:400 }
+  .ez-drafts{margin:14px 0;border:1px solid var(--line);border-radius:12px;padding:6px 14px;background:#fff}
+.ez-drafts summary{cursor:pointer;color:var(--accent);font-weight:600;padding:8px 0}
+.ez-draft-opt{border-top:1px solid var(--line);padding:10px 0}
+.ez-draft-opt.on{background:rgba(13,122,115,.06)}
+.ez-redline{margin:8px 0 0}
+.ez-redline .dn{font-size:.85em;color:var(--muted,#666)}
+.ez-redline del{color:#a4262c;text-decoration:line-through}
+.ez-redline ins{color:#0d7a73;text-decoration:underline;font-weight:600}
+.ez-check{color:#a4262c;font-size:.9em;margin-top:4px}
+.ez-tag{font-size:.75em;background:#e3f1ef;color:#0d7a73;border-radius:6px;padding:2px 6px}
+.ez-listen svg{width:1em;height:1em;vertical-align:-0.12em;margin-right:6px;fill:currentColor}
 .ez-more summary { cursor:pointer; color:var(--accent); font-weight:600; padding:8px 0 }
   .ez-more[open] summary { margin-bottom:6px }
   .ez-done { background:var(--okbg); border-radius:12px; padding:14px 18px; margin:14px 0 }
@@ -332,6 +343,7 @@
     <div class="approve" id="ex-approve"><input type="text" id="preparer" placeholder="Prepared by" aria-label="Prepared by"><input type="text" id="reviewer" placeholder="Approved by" aria-label="Approved by, a different lawyer"><button class="btn" id="approve">Approve</button></div>
     <ul class="exlist" id="exlist">
       <li><button data-ex="letter"><span class="fmt w">WORD</span><span><b>Fix list for the drafting team</b><small>Each item you marked to fix, with the exact wording from both documents and what to correct</small></span></button></li>
+      <li id="ex-corr-li" hidden><button data-ex="corrections"><span class="fmt w">WORD</span><span><b>Drafted corrections, with tracked changes</b><small>Each sentence rewritten with the figure you chose, ready for the drafting team to accept or reject in Word</small></span></button></li>
       <li><button data-ex="client"><span class="fmt w">WORD</span><span><b>Note to the developer</b><small>The same items in plain language, for your client to confirm</small></span></button></li>
       <li><button data-ex="memo"><span class="fmt w">WORD</span><span><b>Review memo for the file</b><small>Every item, the quotes, why it matters and your call</small></span></button></li>
       <li><button data-ex="register"><span class="fmt x">EXCEL</span><span><b>Issues register</b><small>One row per quote with your calls, plus the activity record and the sign-off</small></span></button></li>
@@ -420,7 +432,7 @@ function run(why) {
   if (!STOCK_SUM) STOCK_SUM = Object.fromEntries(result.findings.map((f) => [f.key, f.summary]));
   result.precedent = precedentCompare(result, PRECEDENTS);
   log_("check.run", { reason: why, findings: result.findings.length, reportHash: reportHash(result) });
-  for (const k of Object.keys(decisions)) if (k !== "checklist" && k !== "terms" && !result.findings.some((f) => f.key === k)) delete decisions[k];
+  for (const k of Object.keys(decisions)) if (k !== "checklist" && k !== "terms" && !result.findings.some((f) => f.key === k.replace(/^pick:/, ""))) delete decisions[k];
   renderAll();
 }
 function unlocked() { return canExport(result, approval) && approval.decisions === JSON.stringify(decisions); }
@@ -811,6 +823,7 @@ const EX = {
   dates: { file: "Key dates - Maple Ridge Towers.ics", text: () => datesText(keyDates(docs)), make: () => icsFile(keyDates(docs)), mime: "text/calendar" },
   record: { file: "Record of AI use - Maple Ridge Towers.docx", text: () => recordText(aiUseRecord(recordCtx())), make: (t) => docx(t, "Record of how AI was used"), mime: WORD },
   letter: { file: "Fix list - Maple Ridge Towers.docx", text: () => requisitionLetter(result, approval, decisions), make: (t) => docx(t, "Fix list for the drafting team"), mime: WORD },
+  corrections: { file: "Drafted corrections (tracked changes) - Maple Ridge Towers.docx", text: () => correctionsText(), make: () => correctionsDocx(result, decisions, docs, approval ? approval.ts : new Date().toISOString()), mime: WORD },
   client: { file: "Note to developer - Maple Ridge Towers.docx", text: () => clientNote(result, approval, decisions), make: (t) => docx(t, "Note to the developer"), mime: WORD },
   memo: { file: "Review memo - Maple Ridge Towers.docx", text: () => unlocked() ? memo(result, approval, decisions) : "DRAFT FOR REVIEW: NOT YET APPROVED\n\n" + memo(result, draftApproval(), decisions), make: (t) => docx(t, "Review memo"), mime: WORD },
   register: { file: "Issues register - Maple Ridge Towers.xlsx", text: () => csv([["Item", "What disagrees", "Severity", "Lawyer's call", "Document", "Line", "Exact wording"], ...registerRows().map((r) => r.slice(0, 7))]), make: () => xlsx(registerSheets()), mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
@@ -839,6 +852,7 @@ function renderSheet() {
   else { const p = progress(result, decisions); st.className = "state lock"; st.textContent = p.left && p.decided ? `Downloads unlock when two people sign off: whoever prepared it, and a different lawyer who approves. You've decided ${p.decided} of ${p.total} items. You can read everything now.` : "Downloads unlock when two people sign off: whoever prepared it, and a different lawyer who approves. You can read everything now."; }
   if ($("approve")) $("approve").textContent = keyMode ? signLabel($("preparer").value, $("reviewer").value) : "Approve";
   $("ex-changes-li").hidden = !(lastCmp && lastCmp.res);
+  if ($("ex-corr-li")) $("ex-corr-li").hidden = !correctionsCount(result, decisions);
   $("ex-approve").hidden = ok;
   $("ex-download").disabled = !ok;
   $("export-btn").textContent = ok ? "Export ✓" : "Export";
@@ -1203,8 +1217,8 @@ function renderOwn() {
       ${r.defined ? `<li class="${r.unusedTerms.length ? "miss" : ""}"><span class="mk" aria-hidden="true">${r.unusedTerms.length ? "?" : "✓"}</span><div><b>${r.unusedTerms.length ? `${r.unusedTerms.length} of ${r.defined} defined terms are never used` : `All ${r.defined} defined terms are used`}</b>${r.unusedTerms.map((x) => `<div class="vals">${esc(x.term)}, defined on ${at(x.line)}</div>`).join("")}</div></li>` : ""}</ul>
     ${r.missing.length ? `<div class="ez-why"><b>Not found in this file:</b> ${esc(r.missing.join(", "))}. That means not checked, not that it agrees. ${MODEL_READ ? `You can ask ${MODE === "server" || LOCAL_MODEL ? "the local AI" : "XIO's AI model"} to look for more, each subject to the same word-for-word check.` : "On your firm’s computer, an AI model would look for other wording, and each figure would pass the same word-for-word check."}</div>` : ""}
     <p class="muted">Nothing from this file was added to the Maple Ridge review, and nothing was kept after you leave this screen.${r.pages ? " The PDF was read in this browser; the PDF reader loads from this site." : ""}</p>
-    ${MODEL_READ ? `<div class="ez-act"><button class="ez-big ez-go" data-ez="own-model" ${o.busy ? "disabled" : ""}>${o.busy ? "The AI is reading…" : MODE === "server" || LOCAL_MODEL ? "Read with the local AI" : "Read with XIO's AI model"}<small>${MODE === "server" ? "Sends this file's text to the AI model on this computer, nowhere else." : LOCAL_MODEL ? "Sends this file's extracted text to the demo's RTX 4090." : "Sends this file's text " + ROUTE + "."} Only checked quotes are used.</small></button>${o.modelMsg ? `<p class="ez-why" role="status">${esc(o.modelMsg)}</p>` : ""}</div>` : ""}
-    <div class="ez-act"><button class="ez-big ez-go" data-ez="own-open">Open another file</button><button class="ez-big ez-alt" data-ez="own-back">Go back</button></div>`;
+    <div class="ez-act">${MODEL_READ ? `<button class="ez-big ez-go" data-ez="own-model" ${o.busy ? "disabled" : ""}>${o.busy ? "The AI is reading…" : MODE === "server" || LOCAL_MODEL ? "Read with the local AI" : "Read with XIO's AI model"}<small>${MODE === "server" ? "Sends this file's text to the AI model on this computer, nowhere else." : LOCAL_MODEL ? "Sends this file's extracted text to the demo's RTX 4090." : "Sends this file's text " + ROUTE + "."} Only checked quotes are used.</small></button>${o.modelMsg ? `<p class="ez-why" role="status">${esc(o.modelMsg)}</p>` : ""}` : ""}
+    ${MODEL_READ ? `<p class="ez-row"><button class="ez-small" data-ez="own-open">Open another file</button><button class="ez-small" data-ez="own-back">Go back</button></p>` : `<button class="ez-big ez-go" data-ez="own-open">Open another file</button><button class="ez-big ez-alt" data-ez="own-back">Go back</button>`}</div>`;
 }
 $("own-file").addEventListener("change", async () => {
   const f = $("own-file").files[0]; $("own-file").value = "";
@@ -1527,6 +1541,33 @@ function toggleListen() {
   if (pr && pr.catch) pr.catch(() => { listenClip = null; toast("Your browser didn't play the sound. Check the volume or the silent switch."); renderEasy(); });
   renderEasy();
 }
+// ---------- drafted corrections: one answer per figure the documents give; the lawyer picks ----------
+function ezDraftBox(f) {
+  const opts = draftOptions(f); if (!opts.length) return "";
+  const pick = decisions["pick:" + f.key];
+  const one = (o) => `<div class="ez-draft-opt${pick !== undefined && String(pick) === String(o.value) ? " on" : ""}"><b>If the right figure is ${esc(o.display)}</b>${o.statute ? ` <span class="ez-tag">matches the statute</span>` : ""}
+    ${o.changes.map((c) => `<div class="ez-redline"><div class="dn">${esc(docName(c.docId))}, line ${c.line}</div>${redlineHtml(c.before, c.after)}${c.check ? `<div class="ez-check">Check the other figures on this line, which may depend on this one.</div>` : ""}</div>`).join("")}
+    ${o.manual.map((c) => `<div class="ez-redline"><div class="dn">${esc(docName(c.docId))}, line ${c.line}</div><div class="muted">I could not draft this sentence safely. Change it by hand.</div></div>`).join("")}
+    ${o.lawNote ? `<div class="ez-check">${esc(o.lawNote)}</div>` : ""}</div>`;
+  return `<details class="ez-drafts"${pick !== undefined ? " open" : ""}><summary>See the corrected wording I drafted for each answer</summary>
+    <p class="muted">I keep each document's own wording and change only the figure. Which figure is right is your call, or your client's.</p>${opts.map(one).join("")}</details>`;
+}
+function redlineHtml(before, after) {
+  const a = before.split(/(\s+)/), b = after.split(/(\s+)/);
+  let p = 0; while (p < a.length && p < b.length && a[p] === b[p]) p++;
+  let q = 0; while (q < a.length - p && q < b.length - p && a[a.length - 1 - q] === b[b.length - 1 - q]) q++;
+  return `<div class="dq">“${esc(a.slice(0, p).join(""))}<del>${esc(a.slice(p, a.length - q).join(""))}</del> <ins>${esc(b.slice(p, b.length - q).join(""))}</ins>${esc(a.slice(a.length - q).join(""))}”</div>`;
+}
+function ezFixButtons(f) {
+  const opts = draftOptions(f).filter((o) => o.changes.length || o.manual.length);
+  if (!opts.length) return `<button class="ez-big ez-go" data-ez="raise">Fix it before buyers see it<small>It goes on the fix list</small></button>`;
+  return opts.map((o, i) => { const l = optionLabel(o); return `<button class="ez-big ${i ? "ez-alt" : "ez-go"}" data-ez="raise" data-pick="${esc(String(o.value))}">${esc(l.title)}<small>${esc(l.sub)}. I draft the change.</small></button>`; }).join("")
+    + `<button class="ez-small ez-rest" data-ez="raise" data-pick="">Fix it, but the client has to confirm the figure first</button>`;
+}
+function correctionsText() {
+  const n = correctionsCount(result, decisions);
+  return n ? `${n} sentence${n === 1 ? "" : "s"} rewritten with the figure you chose for each item on the fix list. Open it in Word and accept or reject each change under Review.` : "Choose a figure on a problem (\"Fix it: use …\") and I draft the corrected sentence here.";
+}
 const readBtn = () => CAN_READ ? `<button class="ez-small" data-ez="read" aria-pressed="${readOn}">${readOn ? "Stop reading aloud" : "Read it to me"}</button>` : "";
 function renderEasy() {
   const n = result.findings.length, el = $("easy"), items = easyItems();
@@ -1562,7 +1603,7 @@ function renderEasy() {
       <h1 class="${after(2.3)}">I read the five documents in the Maple Ridge Towers disclosure package.</h1>
       <p class="lead${after(2.5)}">I found <b>${n} places where they don't agree with each other.</b></p>
       ${CLIPS ? `<p class="${after(2.6)}">${listenBtn()}</p>` : ""}
-      <p class="${after(2.7)}">I'll show you each one, with the exact sentences side by side. You decide what to fix before buyers see it. Then I check your firm's own checklist and the defined terms, and write the fix list for your drafting team, for you to approve.</p>
+      <p class="${after(2.7)}">I'll show you each one, with the exact sentences side by side and the corrected wording drafted for each answer. You decide which figure is right before buyers see it. Then I check your firm's own checklist and the defined terms, and write the fix list for your drafting team, for you to approve.</p>
       <p class="muted${after(2.7)}">About five minutes. Nothing to install, no sign-in. The documents are made up for this demonstration. ${LIVE ? `Open questions and selected text go ${LOCAL_MODEL ? "to the local model" : (MODEL_READ ? ROUTE : "through this hosted service to the AI model")}.` : VOICE ? "Read-aloud sends words on screen to a voice service." : "Nothing you do here is sent anywhere."}${CLIPS ? " My voice is recorded in advance, so listening sends nothing." : ""}</p>
       <div class="ez-act${anim ? ` ez-in" style="animation-delay:2.9s` : ""}"><button class="ez-big ez-go" data-ez="next">Show me the first one</button>
       <button class="ez-big ez-alt" data-ez="own">Try one of your own documents<small>PDF, Word or text</small></button></div>
@@ -1583,8 +1624,9 @@ function renderEasy() {
       ${ezPrecBox(f)}
       ${call ? `<div class="ez-done">You chose: <b>${esc(DECISIONS[call])}</b></div>` : ""}
       <p style="margin-top:4px">${easyIdx > 0 ? `<button class="ez-small" data-ez="back">Go back</button>` : `<button class="ez-small" data-ez="home">Back to the start</button>`}${call ? `<button class="ez-small" data-ez="skip">Keep my choice and go on</button>` : ""}${listenBtn()}${readBtn()}<button class="ez-small" data-ez="ask">Ask Grace about this</button></p>
+      ${ezDraftBox(f)}
       <div class="ez-act"><p>What would you like to do?</p>
-      <button class="ez-big ez-go" data-ez="raise">Fix it before buyers see it<small>It goes on the fix list</small></button>
+      ${ezFixButtons(f)}
       <button class="ez-big ez-alt" data-ez="note">Leave it, note it on the file</button>${(() => { const rest = items.filter((x, k) => k !== easyIdx && !decisions[x.key]).length; return easyIdx >= 3 && rest ? `<button class="ez-small ez-rest" data-ez="raise-rest">Or put this one and the other ${rest} on the fix list</button>` : ""; })()}</div>
       `;
   } else if (easyIdx === n) {
@@ -1602,6 +1644,7 @@ function renderEasy() {
       <div class="ez-letter ez-in">${esc(requisitionLetter(result, approval, decisions).split("\n").slice(0, 40).join("\n"))}\n…</div>
       ${ok ? `<div class="ez-done ez-in">${approval.preparedBy ? `Prepared by <b>${esc(approval.preparedBy)}</b>, approved` : "Approved"} by <b>${esc(approval.reviewer)}</b>. Your documents are ready.<br><span class="muted">${esc(signoffNote(approval))}</span>${approval.method === "device" ? ` <button class="ez-small" data-ez="check-sigs">Check the signatures</button>` : ""}<span id="ez-sigcheck"></span></div>
         <button class="ez-big ez-go" data-ez="dl-letter">Download the fix list<small>Word document</small></button>
+        ${correctionsCount(result, decisions) ? `<button class="ez-big ez-alt" data-ez="dl-corrections">Download the drafted corrections<small>Word, with tracked changes: ${correctionsCount(result, decisions)} sentences rewritten</small></button>` : ""}
         <button class="ez-big ez-alt" data-ez="dl-pack">Print the full review pack, or save it as a PDF<small>Fix list, memo, checks and sign-off in one</small></button>
         <details class="ez-more"><summary>Other files</summary>
         <button class="ez-big ez-alt" data-ez="dl-client">Download the note to the developer<small>Word document</small></button>
@@ -1693,13 +1736,15 @@ function saveRules() {
   if (wasApproved) toast("The checklist changed, so downloads are locked until a lawyer approves again");
   return renderEasy();
 }
-function easyDecide(call) {
+function easyDecide(call, pick) {
   const f = easyItems()[easyIdx]; if (!f) return;
   decisions[f.key] = call;
+  if (call === "raise" && pick) decisions["pick:" + f.key] = pick; else delete decisions["pick:" + f.key];
   log_("item.decided", { reason: `${f.label}: ${DECISIONS[call]}` });
   renderProgress(); renderIssues(); renderSheet();
   const raised = easyItems().filter((x) => decisions[x.key] === "raise").length;
-  ezFlashMsg = call === "raise" ? `✓ Added to the fix list as item ${raised}.` : "✓ Noted on the file.";
+  const po = call === "raise" ? pickedOption(f, decisions) : null;
+  ezFlashMsg = call === "raise" ? `✓ Added to the fix list as item ${raised}.${po ? ` I drafted the change to ${po.display}.` : ""}` : "✓ Noted on the file.";
   easyIdx++; renderEasy();
 }
 $("easy").addEventListener("click", (e) => {
@@ -1756,7 +1801,7 @@ $("easy").addEventListener("click", (e) => {
   if (a === "back") { easyIdx = Math.max(-1, easyIdx - 1); return renderEasy(); }
   if (a === "home" || a === "restart") { easyIdx = -1; return renderEasy(); }
   if (a === "big") { document.body.classList.toggle("big"); return renderEasy(); }
-  if (a === "raise" || a === "note") return easyDecide(a);
+  if (a === "raise" || a === "note") return easyDecide(a, b.dataset.pick || "");
   if (a === "solo") { const v = ($("ez-solo") || {}).value || ""; signNames.approver = v; approveSolo(v); return renderEasy(); }
   if (a === "firm") { firmSignoff = true; return renderEasy(); }
   if (a === "raise-rest") { const its = easyItems(); const left = its.filter((x) => !decisions[x.key]); left.forEach((x) => { decisions[x.key] = "raise"; }); log_("item.decided", { reason: `${left.length} remaining items put on the fix list together` }); renderProgress(); renderIssues(); renderSheet(); ezFlashMsg = `✓ ${left.length} added to the fix list. You can change any of them in the full view.`; easyIdx = its.length; return renderEasy(); }

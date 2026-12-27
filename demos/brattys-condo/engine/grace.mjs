@@ -2,6 +2,7 @@
 // She answers only from the checker's verified result (every quote in an answer
 // has already passed the word-for-word check) and from fixed, reviewed wording
 // about how the tool works. She never generates facts. Deterministic and offline.
+import { pickedOption, proposedLines } from "./drafts.mjs";
 import { FACT_TYPES, PRIORITY, verifyFact, shortName, docTitle, canExport, precedentLine, signoffNote } from "./engine.mjs";
 
 const PRIORITY_WHY = {
@@ -429,7 +430,10 @@ export function requisitionLetter(result, approval, decisions = {}) {
     const pr = (result.precedent || []).find((x) => x.key === f.key);
     const ew = pr && pr.departs.length ? pr.earlier.find((x) => x.docId === pr.departs[0].docId) : null;
     const prec = pr ? `\n   Earlier projects: ${precedentLine(pr)}${ew ? ` Wording used in ${ew.project}, ${shortName(ew.docTitle)}, line ${ew.line}: "${ew.quote}"` : ""}` : "";
-    return `${i + 1}. ${f.label}\n${said}${law}${prec}\n   To correct: ${fix}`;
+    const picked = pickedOption(f, decisions);
+    const fixNow = picked ? `use ${picked.display}, the figure the lawyer chose, in: ${[...new Set([...picked.changes, ...picked.manual].map((c) => cap(shortName(c.docTitle))))].join(", ")}.` : fix;
+    const drafted = proposedLines(f, decisions);
+    return `${i + 1}. ${f.label}\n${said}${law}${prec}\n   To correct: ${fixNow}${drafted.length ? "\n" + drafted.join("\n") : ""}`;
   });
   return [
     "DRAFT FOR REVIEW BY THE RESPONSIBLE LAWYER. NOT SENT.",

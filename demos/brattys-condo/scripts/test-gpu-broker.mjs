@@ -42,12 +42,12 @@ test("broker limits, ticket and claim isolation, idempotency, heartbeat and expi
   assert.equal(broker.enqueue("grace", QUESTION).status, 503);
 });
 
-async function hosted(token, run) {
+async function hosted(token, run, extra = { GRACE_LINK_SENDS: "1" }) {
   const socket = createServer();
   await new Promise((resolve) => socket.listen(0, "127.0.0.1", resolve));
   const port = socket.address().port;
   await new Promise((resolve) => socket.close(resolve));
-  const child = spawn(process.execPath, ["hosted.mjs"], { cwd: new URL("..", import.meta.url), env: { ...process.env, PORT: String(port), GRACE_GPU_BROKER_TOKEN: token, GRACE_DESK_LOCAL: "0", ANTHROPIC_API_KEY: "", ELEVENLABS_API_KEY: "" }, stdio: "ignore" });
+  const child = spawn(process.execPath, ["hosted.mjs"], { cwd: new URL("..", import.meta.url), env: { ...process.env, PORT: String(port), GRACE_GPU_BROKER_TOKEN: token, GRACE_DESK_LOCAL: "0", ANTHROPIC_API_KEY: "", ELEVENLABS_API_KEY: "", GRACE_LINK_SENDS: "", ...extra }, stdio: "ignore" });
   const base = `http://127.0.0.1:${port}`;
   async function post(path, body, headers = {}) {
     const r = await fetch(base + path, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
@@ -74,6 +74,14 @@ test("hosted static fixture remains offline without credentials", () => hosted("
   assert.equal((await post("/api/grace", QUESTION)).status, 404);
   assert.equal((await post("/api/read", { text: "sample" })).status, 404);
 }));
+
+test("the public link sends nothing by default, even with a GPU token set", () => hosted(TOKEN, async (base, post) => {
+  const page = await fetch(base).then((r) => r.text());
+  assert.match(page, /const LIVE = false/);
+  assert.match(page, /const MODEL_READ = false/);
+  assert.match(page, /connect-src 'none'/);
+  assert.equal((await post("/api/gpu/work", {}, AUTH)).status, 404);
+}, {}));
 
 test("hosted GPU endpoints authenticate, validate and return checked results", () => hosted(TOKEN, async (base, post) => {
   const page = await fetch(base).then((r) => r.text());

@@ -23,7 +23,8 @@ export function render(mode, opts = {}) {
   const cspPdf = mode === "hosted" || mode === "server" ? csp.replace("script-src 'unsafe-inline'", "script-src 'unsafe-inline' 'self'; worker-src 'self'") : csp;
   // On the hosted link, Grace's recorded lines play from this same site.
   const cspFinal = mode === "hosted" ? cspPdf.replace("media-src blob: data:", "media-src 'self' blob: data:") : cspPdf;
-  const face = "data:image/jpeg;base64," + readFileSync(`${root}web/assets/grace-face-160.jpg`).toString("base64");
+  // Plain logo (a check mark), used only as the page icon. The portrait was dropped after the Dec 28 review.
+  const face = "data:image/svg+xml;base64," + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="5" fill="#0a7470"/><path d="M6 12.5l4 4L18 8" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>').toString("base64");
   const hosted = mode === "hosted";
   return (hosted ? html.replace('<meta name="viewport"', '<meta name="robots" content="noindex, nofollow">\n<meta name="viewport"') : html)
     .replace("__CSP__", cspFinal)

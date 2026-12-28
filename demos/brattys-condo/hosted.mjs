@@ -21,10 +21,14 @@ import { createGpuBroker } from "./engine/gpu-broker.mjs";
 
 const PORT = Number(process.env.PORT || 8080);
 const LOCAL = process.env.GRACE_DESK_LOCAL === "1";
-const ANTHROPIC = !LOCAL && Boolean(process.env.ANTHROPIC_API_KEY);
-const GPU = !LOCAL && Boolean(process.env.GRACE_GPU_BROKER_TOKEN?.trim());
+// The public demo link sends nothing anywhere (Dec 28 review): what a visitor types or opens stays in their browser.
+// The 4090 route is for the firm's own office install (GRACE_DESK_LOCAL=1 on the firm's machine, or server.mjs).
+// On this link the model, GPU and voice routes stay off even if their keys are set, unless GRACE_LINK_SENDS=1.
+const LINK_SENDS = process.env.GRACE_LINK_SENDS === "1";
+const ANTHROPIC = !LOCAL && LINK_SENDS && Boolean(process.env.ANTHROPIC_API_KEY);
+const GPU = !LOCAL && LINK_SENDS && Boolean(process.env.GRACE_GPU_BROKER_TOKEN?.trim());
 const LIVE = LOCAL || ANTHROPIC || GPU;
-const VOICE = Boolean(process.env.ELEVENLABS_API_KEY);
+const VOICE = LINK_SENDS && Boolean(process.env.ELEVENLABS_API_KEY);
 const VOICE_ID = process.env.ELEVENLABS_VOICE_ID || "JBFqnCBsd6RMkjVDRZzb";
 const VOICE_MODEL = process.env.ELEVENLABS_MODEL || "eleven_flash_v2_5";
 const ORIGINALS = loadPackage(new URL("./docs/maple-ridge", import.meta.url).pathname);
@@ -79,14 +83,14 @@ function pageFor(req) {
   const host = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim();
   if (!/^[a-z0-9.-]+(:\d{2,5})?$/i.test(host)) return page;
   const origin = `https://${host}`;
-  const t = "Grace: condo disclosure check (5-minute demo)";
-  const d = "Five condo documents, twelve places they don't agree. Catch them before a buyer's lawyer does, with each correction drafted for your review. Fictional documents, nothing to install, no sign-in.";
+  const t = "Grace: condo document check (demo)";
+  const d = "Check an amended disclosure statement: every change quoted from both versions, and the package checked again. Made-up documents. Nothing you type or open leaves the page.";
   return page.replace("<!--OG-->", [
     `<meta property="og:type" content="website">`, `<meta property="og:site_name" content="XIO AI">`,
     `<meta property="og:title" content="${t}">`, `<meta property="og:description" content="${d}">`,
     `<meta property="og:url" content="${origin}/">`, `<meta property="og:image" content="${origin}/og.png">`,
     `<meta property="og:image:width" content="1200">`, `<meta property="og:image:height" content="630">`,
-    `<meta property="og:image:alt" content="Grace, an AI assistant, beside the words: Five condo documents. Twelve places they don't agree.">`,
+    `<meta property="og:image:alt" content="Grace, condo document check: an amended disclosure statement checked change by change.">`,
     `<meta name="twitter:card" content="summary_large_image">`,
   ].join("\n"));
 }

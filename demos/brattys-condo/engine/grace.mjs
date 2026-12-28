@@ -19,7 +19,7 @@ const PRIORITY_WHY = {
 
 const TOPICS = [
   [/deposit/, ["deposit_pct"]],
-  [/resci|cooling|cancel|back out|walk away|withdraw|1\s*0\s*-?\s*day|ten.?day|seven|statut/, ["rescission_days"]],
+  [/resci|cooling|cancel|back out|walk away|withdraw|1\s*0\s*-?\s*day|\b7\s*-?\s*days?\b|ten.?day|seven|statut/, ["rescission_days"]],
   [/occupan|move.?in|closing|delay|tarion|outside date/, ["occupancy_first", "occupancy_outside"]],
   [/reserve/, ["reserve_contribution"]],
   [/\b1204\b|monthly|condo fee|maintenance fee|\bfees?\b/, ["unit_fee"]],
@@ -33,6 +33,11 @@ const TOPICS = [
   [/storey|floors|height/, ["storeys"]],
   [/residential|suites|how many units|number of units|unit count/, ["residential_units"]],
 ];
+const LEGAL_Q = /\b(can|could|may) (the |a |our |my )?(developer|declarant|builder|vendor|purchaser|buyer|client|corporation|board)\b|\benforce(able|ability)?\b|\brel(y|ies|ied) on\b|\blegal(ly)?\b|\b(valid|invalid|binding|void|voidable|lawful|unlawful)\b|\bprevail|\b(which|what) (one |document |figure |version )?(controls|governs|wins|applies|is (right|correct|binding))|\bentitled\b|\bliab(le|ility)\b|\bbreach\b|\b(sue|lawsuit|claim against)\b|\b(allowed|permitted) to\b|\bdo (we|i|they) have to\b|\bmaterial change\b|\bis (it|this|that) material\b/;
+function topicHits(q, findings) {
+  for (const [re, keys] of TOPICS) if (re.test(q)) { const hits = findings.filter((f) => keys.includes(base(f.key))); if (hits.length) return hits; }
+  return [];
+}
 const DOCS = [
   [/disclosure/, "01-disclosure-statement"], [/declaration/, "02-declaration"], [/budget statement/, "03-budget-statement"],
   [/agreement|aps\b|purchase and sale/, "04-agreement-of-purchase-and-sale"], [/tarion|addendum/, "05-tarion-addendum"],
@@ -76,6 +81,18 @@ export function ask(question, state) {
   const findings = result.findings;
 
   if (!q.trim()) return fallback();
+
+  // Legal judgments are the lawyer's: whether something is enforceable, valid, allowed, which document
+  // prevails, what a party may rely on or is entitled to. Grace answers none of them, not even with a hedge.
+  // She shows where each document deals with the subject, word for word.
+  if (LEGAL_Q.test(q)) {
+    const hits = topicHits(q, findings);
+    return {
+      kind: "legal",
+      text: `That is a legal question, so the answer is yours, not mine. ${hits.length ? "Here is where the documents deal with it, word for word:" : "I can show you where any of the five documents deals with a subject: ask me where it says something."}`,
+      cites: hits.flatMap(cites), show: hits.length ? hits[0].number : undefined, chips: chips(),
+    };
+  }
 
   if (/walk (me|us) through|go through|one (at a time|by one)|start (the )?review|review (them|each|it all|everything)|let'?s (start|begin)|next item|\bnext\b|continue/.test(q)) {
     return walkStep(result, decisions);
@@ -456,6 +473,47 @@ export function requisitionLetter(result, approval, decisions = {}) {
 
 // The revised-version comparison as a change list for the file (the Harvey idea, written out).
 // calls: { [changeIndex]: "material" | "not" } — the lawyer's call on each change.
+// Kinds of change the firm reviews for materiality under s. 74. A firm setting: these are the demo's sample.
+// Grace marks a change that touches one; whether it is material stays the lawyer's call.
+export const MATERIAL_WATCH = [
+  [/common expense|reserve|budget|per month|monthly/i, "common expenses or the budget"],
+  [/occupancy/i, "an occupancy date"],
+  [/amenit|pool|fitness|rooftop|party room|guest suite|concierge|terrace|lounge/i, "amenities"],
+  [/shared facilit/i, "shared facilities"],
+  [/residential units|parking|storage units|storeys|lockers?/i, "units, parking or storage"],
+  [/\bpets?\b|leas(e|ed|ing)|rental|short-term/i, "use or leasing restrictions"],
+  [/deposit/i, "deposits"],
+];
+export function watchFor(x) {
+  const t = [...(x.figures || []).map((f) => f.label), x.before ? x.before.text : "", x.after ? x.after.text : ""].join(" ");
+  const hit = MATERIAL_WATCH.find(([re]) => re.test(t));
+  return hit ? hit[1] : null;
+}
+// A draft notice to purchasers listing the changes the lawyer marked material (or every change, if none is marked yet).
+export function amendmentNotice(res, calls = {}, approval = null) {
+  const marked = res.changes.map((x, i) => [x, i]).filter(([, i]) => calls[i] === "material");
+  const list = marked.length ? marked : res.changes.map((x, i) => [x, i]);
+  const q = (t) => `"${String(t).replace(/\s+/g, " ").trim()}"`;
+  const items = list.map(([x], n) => {
+    const name = x.figures.length ? x.figures.map((f) => f.label).join("; ") : CHANGE_KIND[x.kind];
+    return [`${n + 1}. ${name}`, x.before ? `   Before: ${q(x.before.text)}` : "   Before: (not in the earlier version)", x.after ? `   Now: ${q(x.after.text)}` : "   Now: (removed)"].join("\n");
+  });
+  return [
+    "DRAFT FOR REVIEW BY THE RESPONSIBLE LAWYER. NOT SENT.",
+    "",
+    "To: Purchasers of units in Maple Ridge Towers",
+    `Re: Amendment to the ${shortName(res.docTitle)}`,
+    "",
+    `Northgate Fictional Homes Inc. has amended the ${shortName(res.docTitle)} for Maple Ridge Towers. ${marked.length ? `The ${marked.length === 1 ? "change" : `${marked.length} changes`} listed below ${marked.length === 1 ? "is" : "are"} quoted as the wording read before and as it reads now.` : "Every change is listed below, quoted as the wording read before and as it reads now."}`,
+    "",
+    ...items,
+    "",
+    marked.length ? "" : "No change has been marked material yet. This draft lists every change so none is missed.",
+    "[Counsel to confirm whether any change is material and, if so, to add the statement of the purchaser's rights and the delivery details that the Condominium Act, 1998 requires.]",
+    "",
+    approval && approval.reviewer ? `Reviewed by ${approval.reviewer}.` : "[Reviewing lawyer]",
+  ].filter((l, i, a) => !(l === "" && a[i - 1] === "")).join("\n");
+}
 export const CHANGE_KIND = { figure: "Figure changed", wording: "Wording changed", added: "New sentence", removed: "Sentence removed" };
 export function changeName(x) {
   if (x.figures.length) return x.figures.map((f) => `${f.label}: ${f.before} → ${f.after}`).join("; ");

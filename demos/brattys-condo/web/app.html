@@ -5,8 +5,8 @@
 <meta http-equiv="Content-Security-Policy" content="__CSP__">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
-<title>Grace: condo disclosure check (demo)</title>
-<meta name="description" content="A five-minute demo: Grace reads a condo disclosure package, shows where the documents disagree before buyers see them, and writes the fix list for a lawyer to approve. Fictional documents, nothing to install.">
+<title>Grace: condo document check (demo)</title>
+<meta name="description" content="Grace checks an amended condo disclosure statement change by change, and checks the whole package again. Made-up documents. Nothing you type or open leaves the page.">
 <link rel="icon" href="__FACE__">
 <!--OG-->
 <style>
@@ -18,6 +18,9 @@
   .top { background:var(--navy); color:#fff; display:flex; align-items:center; gap:14px; padding:10px 18px; padding-top:max(10px, env(safe-area-inset-top)); flex:none }
   .brand { display:flex; gap:12px; align-items:center; min-width:0; flex:1 }
   .face { position:relative; flex:none; width:44px; height:44px }
+  .face.logo { background:var(--accent); border-radius:10px; display:flex; align-items:center; justify-content:center }
+  .face.logo svg { width:62%; height:62%; fill:none; stroke:#fff; stroke-width:3; stroke-linecap:round; stroke-linejoin:round }
+  .ez-face .face.logo { width:52px; height:52px; border-radius:12px } .ez-say .face.logo { width:36px; height:36px; border-radius:9px }
   .face img { width:44px; height:44px; border-radius:50%; object-fit:cover; display:block; box-shadow:0 0 0 2px #fff, 0 0 0 3.5px var(--accent) }
   .face b { position:absolute; right:-10px; bottom:-5px; background:var(--accent); color:#fff; border:2px solid #fff; border-radius:999px; font:800 11px/1.25 -apple-system, sans-serif; padding:0 5px }
   .brand .t1 { display:block; font:600 16px/1.2 Georgia, serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
@@ -165,7 +168,14 @@
   .ez-why b { display:block; margin-bottom:2px }
   .ez-act .ez-rest { display:block; margin:8px auto 0; text-align:center }
   .ez-act .ez-row { text-align:center; margin:8px 0 0; font-weight:400 }
-  @media (max-width:700px){ .ez-act.ez-tall { position:static; background:none } }
+  .ez-act.ez-tall { position:static; background:none }
+@media (min-width:900px){ .ez-pair { display:grid; grid-template-columns:1fr 1fr; gap:14px; align-items:start } .ez-pair > * { margin-top:0 } }
+.ez-kicker{font-size:.8em;letter-spacing:.04em;text-transform:uppercase;color:var(--accent);font-weight:700;margin:0 0 6px}
+.ez-chg .tag.watch{background:#fff4e0;color:#8a4b00;margin-left:6px}
+.ez-ask{border:1px solid var(--line);border-radius:12px;background:#fff;padding:10px 14px;margin:12px 0}
+.ez-ask .row{display:flex;gap:8px}.ez-ask input{flex:1;min-width:0;font-size:1em;padding:8px 10px;border:1px solid var(--line);border-radius:8px}
+.ez-asked{margin:10px 0 4px}.ez-askq{font-size:.9em;border-left:4px solid var(--accent);padding:2px 10px;margin:6px 0}.ez-askq .dn{font-size:.85em;color:#667}
+.ez-law{font-size:.85em;font-weight:400;margin:10px 0 0}
 .ez-drafts{margin:14px 0;border:1px solid var(--line);border-radius:12px;padding:6px 14px;background:#fff}
 .ez-drafts summary{cursor:pointer;color:var(--accent);font-weight:600;padding:8px 0}
 .ez-draft-opt{border-top:1px solid var(--line);padding:10px 0}
@@ -290,7 +300,7 @@
 </head>
 <body>
 <header class="top">
-  <div class="brand"><span class="face"><img src="__FACE__" alt=""><b>AI</b></span><div><span class="t1">Grace · Maple Ridge Towers</span><span class="t2" id="sub">AI, not a person. Disclosure package review with fictional documents.</span></div></div>
+  <div class="brand"><span class="face logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><div><span class="t1">Grace · Condo document check</span><span class="t2" id="sub">AI review software. Made-up documents for this demonstration.</span></div></div>
   <div class="prog" title="Items decided"><div class="bar"><i id="prog-fill"></i></div><span id="prog-text"></span></div>
   <button class="btn light" id="export-btn">Export</button>
   <button class="ez-mode" id="mode-btn">Full view</button>
@@ -387,7 +397,7 @@ const MODEL_READ = __MODEL_READ__;
 // On the hosted link with the GPU worker, questions and chosen file text travel through Railway to XIO's RTX 4090.
 const ROUTE = "through Railway, the service that hosts this link, to an RTX 4090 graphics card that XIO AI runs";
 const VOICE = __VOICE__;
-const CLIPS = __CLIPS__; // Grace's recorded lines, served by the hosted link
+const CLIPS = false && __CLIPS__; // recorded voice: off for this buyer (Dec 28 review); kept for a sales demo
 const NET = LIVE || VOICE || MODE === "server";
 
 let docs = ORIGINAL_DOCS.map((d) => ({ ...d }));
@@ -584,7 +594,7 @@ function renderAnswer(a) {
     h += `<div class="head">${esc(a.head)}</div><div class="ttl">${esc(a.title)}</div><table class="cmp">${a.compare.map((c) => `<tr><td>${esc(c.doc)}</td><td>${esc(c.value)}</td></tr>`).join("")}</table>${a.note ? `<div class="why">${esc(a.note)}</div>` : ""}<div class="why"><b>Why it matters:</b> ${esc(a.why)}</div>`;
     h += `<details><summary class="muted" style="cursor:pointer;margin-top:6px">Exact wording</summary>${citesOf(a).map((c) => quoteBtn(c.docId, c.line, c.quote, c.key)).join("")}</details>`;
     h += `<div class="decide" data-key="${esc(a.step.key)}"><button class="btn" data-decide="raise">Fix before it goes out</button><button class="btn ghost" data-decide="note">Note on file</button></div>`;
-    if (a.step.rest > 0) h += `<div class="after"><span>${a.step.rest} after this</span><button class="link" data-raiseall="1">Fix this and the other ${a.step.rest}</button></div>`;
+    if (a.step.rest > 0) h += `<div class="after"><span>${a.step.rest} after this</span></div>`; // no one-tap "fix them all" (Dec 28 review)
   } else {
     h += `<div>${esc(a.text)}</div>`;
     if (a.list && a.list.length) h += `<ul>${a.list.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>`;
@@ -656,7 +666,7 @@ async function graceAsk(text) {
   if (a.kind === "letter" || a.kind === "client") { a.draftKind = a.kind; a.text = a.text.replace("Copying unlocks once the report is approved.", unlocked() ? "It's approved, so you can download it as a Word file." : "You can read it now; the Word file unlocks once a lawyer approves the report."); }
   if (a.kind === "wrapup") a.exports = unlocked();
   if (a.kind === "fallback" && !LIVE) a.text += " You can also edit a document or drop in your own file, and I'll check it again.";
-  const local = ["step", "wrapup", "status", "client", "letter", "trap"].includes(a.kind);
+  const local = ["step", "wrapup", "status", "client", "letter", "trap", "legal", "advice"].includes(a.kind);
   if (!LIVE || local) return graceSay(a);
   chatModel ||= "configured model (answer not yet received)";
   const wait_ = bubble("g", "<span class='muted'>Reading the documents…</span>");
@@ -824,6 +834,7 @@ const EX = {
   dates: { file: "Key dates - Maple Ridge Towers.ics", text: () => datesText(keyDates(docs)), make: () => icsFile(keyDates(docs)), mime: "text/calendar" },
   record: { file: "Record of AI use - Maple Ridge Towers.docx", text: () => recordText(aiUseRecord(recordCtx())), make: (t) => docx(t, "Record of how AI was used"), mime: WORD },
   letter: { file: "Fix list - Maple Ridge Towers.docx", text: () => requisitionLetter(result, approval, decisions), make: (t) => docx(t, "Fix list for the drafting team"), mime: WORD },
+  notice: { file: "Draft notice of amendment - Maple Ridge Towers.docx", text: () => lastCmp && lastCmp.res ? amendmentNotice(lastCmp.res, lastCmp.calls || {}, unlocked() ? approval : null) : "Compare a revised version first.", make: (t) => docx(t, "Draft notice to purchasers"), mime: WORD },
   corrections: { file: "Drafted corrections (tracked changes) - Maple Ridge Towers.docx", text: () => correctionsText(), make: () => correctionsDocx(result, decisions, docs, approval ? approval.ts : new Date().toISOString()), mime: WORD },
   client: { file: "Note to developer - Maple Ridge Towers.docx", text: () => clientNote(result, approval, decisions), make: (t) => docx(t, "Note to the developer"), mime: WORD },
   memo: { file: "Review memo - Maple Ridge Towers.docx", text: () => unlocked() ? memo(result, approval, decisions) : "DRAFT FOR REVIEW: NOT YET APPROVED\n\n" + memo(result, draftApproval(), decisions), make: (t) => docx(t, "Review memo"), mime: WORD },
@@ -869,7 +880,7 @@ function pick(kind) {
 }
 function download(kind) {
   if (!unlocked() || !kind) return renderSheet();
-  if (kind === "changes" && !(lastCmp && lastCmp.res)) return renderSheet();
+  if ((kind === "changes" || kind === "notice") && !(lastCmp && lastCmp.res)) return renderSheet();
   const e = EX[kind];
   if (kind === "pack") { buildPrint(); log_("export.downloaded", { reason: "Full review pack (print or PDF)" }); try { window.print(); } catch {} return; }
   const blob = new Blob([e.make(e.text())], { type: e.mime });
@@ -973,7 +984,8 @@ document.addEventListener("click", (e) => {
   if (ds.openExport) return openSheet(EX[ds.openExport] ? ds.openExport : null);
   if (el.classList.contains("g-approve")) { const inp = el.parentElement.querySelector(".g-name"), pp = el.parentElement.querySelector(".g-prep"); if (!approveAs(inp.value, pp ? pp.value : undefined)) (preparer ? inp : pp || inp).focus(); }
 });
-document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "ez-solo") { const b = document.querySelector('[data-ez="solo"]'); if (b && !b.disabled) b.click(); return; }
+document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "ez-q") { const b = document.querySelector('[data-ez="ask-go"]'); if (b) b.click(); return; }
+  if (e.key === "Enter" && e.target.id === "ez-solo") { const b = document.querySelector('[data-ez="solo"]'); if (b && !b.disabled) b.click(); return; }
   if (e.key === "Escape") $("sheet").hidden = true;
   if (e.key === "Enter" && e.target.classList && e.target.classList.contains("g-name")) { const pp = e.target.parentElement.querySelector(".g-prep"); approveAs(e.target.value, pp ? pp.value : undefined); }
   if (e.key === "Enter" && e.target.id === "reviewer") $("approve").click();
@@ -1127,7 +1139,7 @@ function renderCompare() {
     ...r.checklist.map((x) => `<li><b>Firm checklist:</b> ${esc(x.label)} is now ${x.after === "met" ? "met" : x.after === "missing" ? "missing" : "not met"}.</li>`),
   ];
   const TAG = { figure: "Figure changed", wording: "Wording changed", added: "New sentence", removed: "Removed" };
-  const cards = ch.map((x, i) => `<div class="ez-chg"><span class="tag ${x.kind}">${TAG[x.kind]}</span>
+  const cards = ch.map((x, i) => `<div class="ez-chg"><span class="tag ${x.kind}">${TAG[x.kind]}</span>${watchFor(x) ? `<span class="tag watch">Your firm reviews changes to ${esc(watchFor(x))} for materiality</span>` : ""}
     ${x.figures.map((f) => `<div class="fig">${esc(f.label)}: ${esc(f.before)} → ${esc(f.after)}</div>`).join("")}
     ${x.before ? `<div class="side"><small>Before, line ${x.before.line}</small>“${x.words ? cmpWords(x.words.before, "del") : `<del>${esc(x.before.text)}</del>`}”</div>` : ""}
     ${x.after ? `<div class="side"><small>Revised, ${pageOrLine(r.pagesAfter, x.after.line)}</small>“${x.words ? cmpWords(x.words.after, "mark") : `<mark>${esc(x.after.text)}</mark>`}”</div>` : ""}
@@ -1139,7 +1151,7 @@ function renderCompare() {
     ${cards}
     ${ch.length ? `<div class="ez-say">${MINI()}<p>Whether any of these is a material change is the lawyer's call, so mark each one. I list every change so none is missed, including wording that changes no figure.</p></div>
     <p class="lead" id="cmp-tally">${cmpTally(c)}</p>
-    ${unlocked() ? `<button class="ez-big ez-go" data-ez="dl-changes">Download the change list<small>Word document, with every quote and your calls</small></button>` : `<p class="ez-why">The change list downloads as a Word file once a lawyer approves the report.${approval ? " Something changed since it was approved, so it needs approving again." : ""}</p>`}` : ""}
+    ${unlocked() ? `<button class="ez-big ez-go" data-ez="dl-changes">Download the change list<small>Word document, with every quote and your calls</small></button><button class="ez-big ez-alt" data-ez="dl-notice">Download a draft notice to purchasers<small>Word, listing the changes you marked material, for counsel to complete</small></button>` : `<p class="ez-why">The change list downloads as a Word file once a lawyer approves the report.${approval ? " Something changed since it was approved, so it needs approving again." : ""}</p>`}` : ""}
     <div class="ez-act">${ch.length ? `<button class="ez-big ez-go" data-ez="cmp-use">Use the revised version in the review<small>Replaces the ${esc(shortName(origTitle(r.docId)))} and checks everything again</small></button>` : ""}
     <button class="ez-big ez-alt" data-ez="cmp-back">Go back</button></div>`;
 }
@@ -1544,14 +1556,14 @@ function toggleListen() {
 }
 // ---------- drafted corrections: one answer per figure the documents give; the lawyer picks ----------
 function ezDraftBox(f) {
-  const opts = draftOptions(f); if (!opts.length) return "";
+  const opts = draftOptions(f).filter((o) => !o.lawNote); if (!opts.length) return "";
   const pick = decisions["pick:" + f.key];
   const one = (o) => `<div class="ez-draft-opt${pick !== undefined && String(pick) === String(o.value) ? " on" : ""}"><b>If the right figure is ${esc(o.display)}</b>${o.statute ? ` <span class="ez-tag">matches the statute</span>` : ""}
     ${o.changes.map((c) => `<div class="ez-redline"><div class="dn">${esc(docName(c.docId))}, line ${c.line}</div>${redlineHtml(c.before, c.after)}${c.check ? `<div class="ez-check">Check the other figures on this line, which may depend on this one.</div>` : ""}</div>`).join("")}
     ${o.manual.map((c) => `<div class="ez-redline"><div class="dn">${esc(docName(c.docId))}, line ${c.line}</div><div class="muted">I could not draft this sentence safely. Change it by hand.</div></div>`).join("")}
     ${o.lawNote ? `<div class="ez-check">${esc(o.lawNote)}</div>` : ""}</div>`;
-  return `<details class="ez-drafts"${pick !== undefined ? " open" : ""}><summary>See the corrected wording I drafted for each answer</summary>
-    <p class="muted">I keep each document's own wording and change only the figure. Which figure is right is your call, or your client's.</p>${opts.map(one).join("")}</details>`;
+  return `<details class="ez-drafts"${pick !== undefined ? " open" : ""}><summary>See the corrected wording Grace drafted</summary>
+    <p class="muted">Each document keeps its own wording; only the figure changes. Which figure is right is your call, or your client's.</p>${opts.map(one).join("")}</details>`;
 }
 function redlineHtml(before, after) {
   const a = before.split(/(\s+)/), b = after.split(/(\s+)/);
@@ -1560,10 +1572,26 @@ function redlineHtml(before, after) {
   return `<div class="dq">“${esc(a.slice(0, p).join(""))}<del>${esc(a.slice(p, a.length - q).join(""))}</del> <ins>${esc(b.slice(p, b.length - q).join(""))}</ins>${esc(a.slice(a.length - q).join(""))}”</div>`;
 }
 function ezFixButtons(f) {
-  const opts = draftOptions(f).filter((o) => o.changes.length || o.manual.length);
+  const all = draftOptions(f), opts = all.filter((o) => (o.changes.length || o.manual.length) && !o.lawNote);
   if (!opts.length) return `<button class="ez-big ez-go" data-ez="raise">Fix it before buyers see it<small>It goes on the fix list</small></button>`;
-  return opts.map((o, i) => { const l = optionLabel(o); return `<button class="ez-big ${i ? "ez-alt" : "ez-go"}" data-ez="raise" data-pick="${esc(String(o.value))}">${esc(l.title)}<small>${esc(l.sub)}</small></button>`; }).join("")
+  const law = all.some((o) => o.statute);
+  const below = all.filter((o) => o.lawNote);
+  return opts.map((o) => { const l = optionLabel(o); return `<button class="ez-big ${law && o.statute ? "ez-go" : "ez-alt"}" data-ez="raise" data-pick="${esc(String(o.value))}">${esc(l.title)}<small>${esc(l.sub)}</small></button>`; }).join("")
+    + (below.length ? `<p class="ez-why ez-law">Not offered as a fix: ${below.map((o) => esc(o.display)).join(", ")}. ${esc(below[0].lawNote)}</p>` : "")
     + `<button class="ez-small ez-rest" data-ez="raise" data-pick="">Fix it, but the client has to confirm the figure first</button>`;
+}
+// "Ask about this item" answers here, in the same large-text screen: where the documents say something.
+// Legal judgments come back to the lawyer (see LEGAL_Q in grace.mjs). Nothing is sent anywhere.
+let ezAsk = null;
+function ezAskBox(f) {
+  if (!ezAsk || ezAsk.key !== f.key) return "";
+  const a = ezAsk.a;
+  const cites = a && a.cites ? a.cites.slice(0, 4).map((c) => `<div class="ez-askq"><div class="dn">${esc(c.doc)}, line ${c.line}</div>“${esc(c.quote)}”</div>`).join("") : "";
+  return `<div class="ez-ask" role="region" aria-label="Ask about this item">
+    <label class="ez-lbl" for="ez-q">Ask where the documents say something about this item</label>
+    <div class="row"><input type="text" id="ez-q" value="${esc(ezAsk.q)}" placeholder="For example: what does the agreement say?" autocomplete="off"><button class="ez-small" data-ez="ask-go">Ask</button></div>
+    ${a ? `<p class="ez-asked"><b>${esc(ezAsk.q)}</b><br>${esc(a.text)}</p>${cites}` : ""}
+    <p class="muted" style="margin:6px 0 0">Answers come only from these five documents, and only to where they say something. Legal questions are yours. <button class="ez-small" data-ez="ask-close">Close</button></p></div>`;
 }
 function correctionsText() {
   const n = correctionsCount(result, decisions);
@@ -1598,19 +1626,16 @@ function renderEasy() {
   } else if (easyIdx < 0) {
     ezSrc = null;
     const anim = !ezWelcomed, after = (s) => (anim ? ` ez-in" style="animation-delay:${s}s` : "");
-    h = `<div class="ez-face">${FACE}<div><b>Grace</b><br><span class="muted">An AI assistant, not a person</span></div></div>
-      <p class="muted">Before a developer hands a disclosure package to buyers, its lawyer checks that the documents agree with each other, because every buyer's lawyer will check the same thing. It is slow, careful reading. This is that check, done in seconds, with every finding shown in the documents' own words.</p>
-      ${ezReading()}
-      <h1 class="${after(2.3)}">I read the five documents in the Maple Ridge Towers disclosure package.</h1>
-      <p class="lead${after(2.5)}">I found <b>${n} places where they don't agree with each other.</b></p>
-      ${CLIPS ? `<p class="${after(2.6)}">${listenBtn()}</p>` : ""}
-      <p class="${after(2.7)}">I'll show you each one, with the exact sentences side by side and the corrected wording drafted for each answer. You decide which figure is right before buyers see it. Then I check your firm's own checklist and the defined terms, and write the fix list for your drafting team, for you to approve.</p>
-      <p class="muted${after(2.7)}">About five minutes. Nothing to install, no sign-in. The documents are made up for this demonstration. ${LIVE ? `Open questions and selected text go ${LOCAL_MODEL ? "to the local model" : (MODEL_READ ? ROUTE : "through this hosted service to the AI model")}.` : VOICE ? "Read-aloud sends words on screen to a voice service." : "Nothing you do here is sent anywhere."}${CLIPS ? " My voice is recorded in advance, so listening sends nothing." : ""}</p>
-      <div class="ez-act${anim ? ` ez-in" style="animation-delay:2.9s` : ""}"><button class="ez-big ez-go" data-ez="next">Show me the first one</button>
-      <button class="ez-big ez-alt" data-ez="own">Try one of your own documents<small>PDF, Word or text</small></button></div>
-      <details class="ez-more" style="margin-top:22px"><summary>More</summary><p><button class="ez-small" data-ez="blind">Test Grace blind</button><button class="ez-small" data-ez="how">How Grace works, and how to check her</button><button class="ez-small" data-ez="dates">Key dates and deadlines</button>${SHAREABLE ? `<button class="ez-small" data-ez="share">Send this to a colleague</button>` : ""}</p></details>
+    const amendN = (() => { try { return compareVersions(ORIGINAL_DOCS, "01-disclosure-statement", REVISED_SAMPLE, rules).changes.length; } catch { return 0; } })();
+    h = `<p class="ez-kicker">Grace · condo document check</p>
+      <h1>An amended disclosure statement came in. Check every change in a few minutes.</h1>
+      <p class="lead">Grace compares the amended disclosure statement with the version buyers already have. Every change is quoted from both versions, side by side, and the amended version is checked again against the declaration, the budget and the agreement. You decide which changes are material.</p>
+      <div class="ez-act"><button class="ez-big ez-go" data-ez="amend">Check the amended disclosure statement<small>Made-up example${amendN ? `: ${amendN} changes` : ""}</small></button>
+      <button class="ez-big ez-alt" data-ez="next">Check the whole package for disagreements<small>${n} places where the five documents don't agree</small></button></div>
+      <p class="muted">The documents are a made-up package, Maple Ridge Towers: five documents, about ${packageWords().toLocaleString("en-CA")} words. Nothing you type or open here leaves this page. A lawyer makes every decision.</p>
+      <details class="ez-more" style="margin-top:18px"><summary>More</summary><p><button class="ez-small" data-ez="how">How Grace works, and how to check her</button><button class="ez-small" data-ez="blind">Test Grace blind</button><button class="ez-small" data-ez="own">Read one of your own documents, in this browser only</button><button class="ez-small" data-ez="dates">Key dates and deadlines</button>${SHAREABLE ? `<button class="ez-small" data-ez="share">Send this to a colleague</button>` : ""}</p></details>
       <p class="muted" id="ez-share-box"></p>
-      <p class="muted" style="margin-top:28px;border-top:1px solid var(--line);padding-top:14px">Made by XIO AI Inc., Toronto. Grace is an AI assistant. A lawyer makes every decision.</p>`;
+      <p class="muted" style="margin-top:28px;border-top:1px solid var(--line);padding-top:14px">Made by XIO AI Inc., Toronto. Grace is software, not a person.</p>`;
     ezWelcomed = true;
   } else if (easyIdx < n) {
     const f = items[easyIdx], call = decisions[f.key];
@@ -1619,16 +1644,17 @@ function renderEasy() {
       ${ezFlashMsg ? `<div class="ez-flash" role="status">${esc(ezFlashMsg)}</div>` : ""}
       <h2 class="ez-in">${esc(f.label)}</h2>
       <p>These two documents give different answers:</p>
-      ${f.sources.map((s, k) => ezCard(s, f.key, k, 0.1)).join("")}
+      <div class="ez-pair">${f.sources.map((s, k) => ezCard(s, f.key, k, 0)).join("")}</div>
       ${st.note ? `<div class="ez-say ez-in" style="animation-delay:.45s">${MINI()}<p>${esc(st.note)}</p></div>` : ""}
       <div class="ez-why"><b>Why it matters</b>${esc(f.why)}</div>
       ${ezPrecBox(f)}
       ${call ? `<div class="ez-done">You chose: <b>${esc(DECISIONS[call])}</b></div>` : ""}
-      <p style="margin-top:4px">${easyIdx > 0 ? `<button class="ez-small" data-ez="back">Go back</button>` : `<button class="ez-small" data-ez="home">Back to the start</button>`}${call ? `<button class="ez-small" data-ez="skip">Keep my choice and go on</button>` : ""}${listenBtn()}${readBtn()}<button class="ez-small" data-ez="ask">Ask Grace about this</button></p>
+      <p style="margin-top:4px">${easyIdx > 0 ? `<button class="ez-small" data-ez="back">Go back</button>` : `<button class="ez-small" data-ez="home">Back to the start</button>`}${call ? `<button class="ez-small" data-ez="skip">Keep my choice and go on</button>` : ""}${listenBtn()}${readBtn()}<button class="ez-small" data-ez="ask">Ask about this item</button></p>
+      ${ezAskBox(f)}
       ${ezDraftBox(f)}
       <div class="ez-act${draftOptions(f).length ? " ez-tall" : ""}"><p>What would you like to do?</p>
       ${ezFixButtons(f)}
-      <button class="ez-big ez-alt" data-ez="note">Leave it, note it on the file</button>${(() => { const rest = items.filter((x, k) => k !== easyIdx && !decisions[x.key]).length; return easyIdx >= 3 && rest ? `<button class="ez-small ez-rest" data-ez="raise-rest">Or put this one and the other ${rest} on the fix list</button>` : ""; })()}</div>
+      <button class="ez-big ez-alt" data-ez="note">Leave it, note it on the file</button></div>
       `;
   } else if (easyIdx === n) {
     h = renderRules();
@@ -1681,7 +1707,7 @@ function renderEasy() {
   if (readOn) readScreen();
 }
 const SHAREABLE = /^https?:$/.test(location.protocol) && MODE === "hosted";
-const SHARE_TEXT = "A five-minute demo: Grace checks a condo disclosure package, shows where the documents disagree before buyers see them, and writes the fix list for a lawyer to approve. Fictional documents, nothing to install, no sign-in.";
+const SHARE_TEXT = "A short demo: Grace checks an amended condo disclosure statement change by change, quotes both versions, and checks the whole package again for a lawyer to decide. Made-up documents. Nothing you type or open leaves the page.";
 async function shareLink() {
   const url = location.origin + "/";
   if (navigator.share) { try { await navigator.share({ title: "Grace: condo disclosure check (demo)", text: SHARE_TEXT, url }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
@@ -1765,9 +1791,10 @@ $("easy").addEventListener("click", (e) => {
   if (a === "prec") { const k = b.dataset.key; ezPrecOpen[k] = !ezPrecOpen[k]; return renderEasy(); }
   if (a === "cmp") { ezHow = false; ezSrc = null; ezCheck = false; ezRulesEdit = null; ezCompare = { from: easyIdx, docId: "01-disclosure-statement", res: null }; return renderEasy(); }
   if (a === "cmp-sample") return runCompare("01-disclosure-statement", REVISED_SAMPLE, "");
+  if (a === "amend") { ezCompare = { from: "home", docId: "01-disclosure-statement", calls: {} }; return runCompare("01-disclosure-statement", REVISED_SAMPLE, ""); }
   if (a === "cmp-own") { const sel = $("cmp-doc"); if (sel) ezCompare.docId = sel.value; const inp = $("rev-file"); inp.value = ""; inp.click(); return; }
   if (a === "cmp-use") return useRevision();
-  if (a === "cmp-back") { if (ezCompare && ezCompare.res) { ezCompare = { from: ezCompare.from, docId: ezCompare.docId, res: null }; } else ezCompare = null; return renderEasy(); }
+  if (a === "cmp-back") { if (ezCompare && ezCompare.from === "home") { ezCompare = null; easyIdx = -1; return renderEasy(); } if (ezCompare && ezCompare.res) { ezCompare = { from: ezCompare.from, docId: ezCompare.docId, res: null }; } else ezCompare = null; return renderEasy(); }
   if (a === "chg") return callChange(Number(b.dataset.i), b.dataset.v);
   if (a === "own") { ezSrc = null; ezCheck = false; ezRulesEdit = null; ezCompare = null; ezBlind = null; ezHow = false; ezOwn = {}; return renderEasy(); }
   if (a === "own-model" && MODEL_READ) return readOwnWithModel();
@@ -1814,7 +1841,9 @@ $("easy").addEventListener("click", (e) => {
   if (a === "check-sigs") { checkSignoff().then((r) => { const box = $("ez-sigcheck"); if (!box || !r) return; const line = (role, x) => `${role === "preparer" ? approval.preparedBy : approval.reviewer}: ${x.ok ? "signature checks out" : "does not check out, " + x.why}`; box.innerHTML = `<br><b>${esc(line("preparer", r.preparer))}.</b><br><b>${esc(line("approver", r.approver))}.</b>`; log_("signoff.checked", { reason: r.preparer.ok && r.approver.ok ? "Both signatures check out" : "A signature did not check out" }); }); return; }
   if (a === "approve") { const inp = $("ez-name"), pp = $("ez-prep"); if (!approveAs(inp.value, pp ? pp.value : undefined)) { const v = inp.value; renderEasy(); const n2 = $("ez-name"); if (n2) { n2.value = v; (preparer && !sameName(v, preparer) ? n2 : $("ez-prep")).focus(); } return; } return renderEasy(); }
   if (a.startsWith("dl-")) { download(a.slice(3)); return; }
-  if (a === "ask") { stopReading(); readOn = false; const f = easyItems()[easyIdx]; setMode(false); show("grace"); bubble("u", esc(`Item ${f.number}: ${f.label}`)); graceSay(stepFor(result, decisions, f.key)); setTimeout(() => $("q").focus(), 50); }
+  if (a === "ask") { const f = easyItems()[easyIdx]; if (!f) return; ezAsk = { key: f.key, q: "", a: null }; renderEasy(); setTimeout(() => { const i = $("ez-q"); if (i) i.focus(); }, 30); return; }
+  if (a === "ask-go") { const i = $("ez-q"), q = i ? i.value.trim() : ""; if (!q || !ezAsk) return; ezAsk = { ...ezAsk, q, a: ask(q, { result, docs, approval, mode: MODE, decisions, live: false }) }; log_("grace.asked", { reason: q.slice(0, 120) }); renderEasy(); return; }
+  if (a === "ask-close") { ezAsk = null; return renderEasy(); }
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "ez-name") { if (keyMode) { const b = document.querySelector('[data-ez="sign"]'); if (b && !b.disabled) b.click(); return; } const pp = $("ez-prep"); if (approveAs(e.target.value, pp ? pp.value : undefined)) renderEasy(); } if (e.key === "Enter" && e.target.id === "ez-trick") trickCheck(); });
 $("mode-btn").onclick = () => { if (ezTrick) trickRestore(); ezSrc = null; ezCheck = false; ezRulesEdit = null; ezCompare = null; ezBlind = null; ezHow = false; ezOwn = null; ezDates = false; ezRecord = false; stopReading(); readOn = false; setMode(!document.body.classList.contains("easy")); };

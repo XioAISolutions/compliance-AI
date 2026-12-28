@@ -78,7 +78,7 @@ export function draftOptions(finding) {
     }
     const keep = finding.sources.filter((s) => String(s.value) === String(v)).map((s) => s.docTitle);
     const statute = lawValue !== null && Number(v) === Number(lawValue);
-    const lawNote = lawValue !== null && !statute ? `The statute gives ${displayValue(kind, lawValue)}. ${finding.authority.note}` : "";
+    const lawNote = lawValue !== null && !statute ? `${displayValue(kind, v)} is not the ${displayValue(kind, lawValue)} that ${type.rule.authority} gives. Counsel to confirm against the current statute.` : "";
     return { value: v, display: optionDisplay(finding.key, kind, v), statute, lawNote, keep: [...new Set(keep)], changes, manual };
   });
   // The figure the statute gives comes first. Otherwise keep the order the documents give.

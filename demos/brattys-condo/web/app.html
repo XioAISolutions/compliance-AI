@@ -1152,7 +1152,7 @@ function renderCompare() {
     ${ch.length ? `<div class="ez-say">${MINI()}<p>Whether any of these is a material change is the lawyer's call, so mark each one. I list every change so none is missed, including wording that changes no figure.</p></div>
     <p class="lead" id="cmp-tally">${cmpTally(c)}</p>
     ${unlocked() ? `<button class="ez-big ez-go" data-ez="dl-changes">Download the change list<small>Word document, with every quote and your calls</small></button><button class="ez-big ez-alt" data-ez="dl-notice">Download a draft notice to purchasers<small>Word, listing the changes you marked material, for counsel to complete</small></button>` : `<p class="ez-why">The change list downloads as a Word file once a lawyer approves the report.${approval ? " Something changed since it was approved, so it needs approving again." : ""}</p>`}` : ""}
-    <div class="ez-act">${ch.length ? `<button class="ez-big ez-go" data-ez="cmp-use">Use the revised version in the review<small>Replaces the ${esc(shortName(origTitle(r.docId)))} and checks everything again</small></button>` : ""}
+    <div class="ez-act ez-tall">${ch.length ? `<button class="ez-big ez-go" data-ez="cmp-use">Use the revised version in the review<small>Replaces the ${esc(shortName(origTitle(r.docId)))} and checks everything again</small></button>` : ""}
     <button class="ez-big ez-alt" data-ez="cmp-back">Go back</button></div>`;
 }
 // How Grace works: one assistant directing five checks, each writing to one record for the matter,
@@ -1577,7 +1577,7 @@ function ezFixButtons(f) {
   const law = all.some((o) => o.statute);
   const below = all.filter((o) => o.lawNote);
   return opts.map((o) => { const l = optionLabel(o); return `<button class="ez-big ${law && o.statute ? "ez-go" : "ez-alt"}" data-ez="raise" data-pick="${esc(String(o.value))}">${esc(l.title)}<small>${esc(l.sub)}</small></button>`; }).join("")
-    + (below.length ? `<p class="ez-why ez-law">Not offered as a fix: ${below.map((o) => esc(o.display)).join(", ")}. ${esc(below[0].lawNote)}</p>` : "")
+    + (below.length ? `<p class="ez-why ez-law">Not offered as a fix: ${below.map((o) => esc(o.lawNote)).join(" ")}</p>` : "")
     + `<button class="ez-small ez-rest" data-ez="raise" data-pick="">Fix it, but the client has to confirm the figure first</button>`;
 }
 // "Ask about this item" answers here, in the same large-text screen: where the documents say something.
@@ -1632,7 +1632,7 @@ function renderEasy() {
       <p class="lead">Grace compares the amended disclosure statement with the version buyers already have. Every change is quoted from both versions, side by side, and the amended version is checked again against the declaration, the budget and the agreement. You decide which changes are material.</p>
       <div class="ez-act"><button class="ez-big ez-go" data-ez="amend">Check the amended disclosure statement<small>Made-up example${amendN ? `: ${amendN} changes` : ""}</small></button>
       <button class="ez-big ez-alt" data-ez="next">Check the whole package for disagreements<small>${n} places where the five documents don't agree</small></button></div>
-      <p class="muted">The documents are a made-up package, Maple Ridge Towers: five documents, about ${packageWords().toLocaleString("en-CA")} words. Nothing you type or open here leaves this page. A lawyer makes every decision.</p>
+      <p class="muted">The documents are a made-up package, Maple Ridge Towers: five documents, about ${(Math.round(packageWords() / 500) * 500).toLocaleString("en-CA")} words, written to read like a real package. Nothing you type or open here leaves this page. A lawyer makes every decision.</p>
       <details class="ez-more" style="margin-top:18px"><summary>More</summary><p><button class="ez-small" data-ez="how">How Grace works, and how to check her</button><button class="ez-small" data-ez="blind">Test Grace blind</button><button class="ez-small" data-ez="own">Read one of your own documents, in this browser only</button><button class="ez-small" data-ez="dates">Key dates and deadlines</button>${SHAREABLE ? `<button class="ez-small" data-ez="share">Send this to a colleague</button>` : ""}</p></details>
       <p class="muted" id="ez-share-box"></p>
       <p class="muted" style="margin-top:28px;border-top:1px solid var(--line);padding-top:14px">Made by XIO AI Inc., Toronto. Grace is software, not a person.</p>`;

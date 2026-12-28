@@ -1710,7 +1710,7 @@ const SHAREABLE = /^https?:$/.test(location.protocol) && MODE === "hosted";
 const SHARE_TEXT = "A short demo: Grace checks an amended condo disclosure statement change by change, quotes both versions, and checks the whole package again for a lawyer to decide. Made-up documents. Nothing you type or open leaves the page.";
 async function shareLink() {
   const url = location.origin + "/";
-  if (navigator.share) { try { await navigator.share({ title: "Grace: condo disclosure check (demo)", text: SHARE_TEXT, url }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
+  if (navigator.share) { try { await navigator.share({ title: "Grace: condo document check (demo)", text: SHARE_TEXT, url }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
   let ok = false; try { await navigator.clipboard.writeText(SHARE_TEXT + "\n\n" + url); ok = true; } catch {}
   const box = $("ez-share-box");
   if (box) box.innerHTML = ok ? `Copied. Paste it into an email or a Teams message. The link is <b>${esc(url)}</b>` : `Copy this link and send it: <b>${esc(url)}</b>`;

@@ -199,7 +199,7 @@ async function handle(req, res) {
         return json(res, 400, { error: "Invalid demo documents." });
       }
       const docs = cleanDocs(body.docs, ORIGINALS);
-      if ((LOCAL || GPU) && docs.reduce((sum, doc) => sum + doc.text.length, 0) > 40_000) return json(res, 400, { error: "Document package exceeds the model's input limit." });
+      if ((LOCAL || GPU) && docs.reduce((sum, doc) => sum + doc.text.length, 0) > 120_000) return json(res, 400, { error: "Document package exceeds the model's input limit." });
       const decisions = body.decisions && typeof body.decisions === "object" && !Array.isArray(body.decisions)
         ? Object.fromEntries(Object.entries(body.decisions).filter(([, call]) => call === "raise" || call === "note")) : {};
       const history = Array.isArray(body.history) ? body.history.slice(-6).filter((h) => h && typeof h.q === "string" && typeof h.a === "string").map((h) => ({ q: h.q.slice(0, 500), a: h.a.slice(0, 800) })) : [];

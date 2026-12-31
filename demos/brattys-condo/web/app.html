@@ -171,12 +171,13 @@
   .ez-act.ez-tall { position:static; background:none }
 @media (min-width:900px){ .ez-pair { display:grid; grid-template-columns:1fr 1fr; gap:14px; align-items:start } .ez-pair > * { margin-top:0 } }
 .ez-kicker{font-size:.8em;letter-spacing:.04em;text-transform:uppercase;color:var(--accent);font-weight:700;margin:0 0 6px}
-.ez-step{background:#eef6f5;border:1px solid #cfe7e5;border-left:6px solid var(--accent);border-radius:12px;padding:12px 16px;margin:0 0 16px}
-.ez-step .ez-steps{display:flex;align-items:center;gap:6px;font-size:.85em;color:#4a5263;margin-bottom:4px}
-.ez-step .ez-steps i{font-style:normal;width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:#dfe3ea;color:#4a5263;font-weight:700;font-size:.85em}
-.ez-step .ez-steps i.now{background:var(--accent);color:#fff}.ez-step .ez-steps i.done{background:#cfe7e5;color:var(--accent)}
-.ez-step .ez-steps span{margin-left:4px}
-.ez-step b{display:block;font-size:1.1em}.ez-step p{margin:4px 0 0}
+.ez-guide{background:#eef6f5;border:1px solid #cfe7e5;border-left:6px solid var(--accent);border-radius:12px;padding:12px 16px;margin:0 0 16px}
+.ez-guide .ez-guides{display:flex;align-items:center;gap:6px;font-size:.85em;color:#4a5263;margin-bottom:4px}
+.ez-guide .ez-guides i{font-style:normal;width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:#dfe3ea;color:#4a5263;font-weight:700;font-size:.85em}
+.ez-guide .ez-guides i.now{background:var(--accent);color:#fff}.ez-guide .ez-guides i.done{background:#cfe7e5;color:var(--accent)}
+.ez-guide .ez-guides span{margin-left:4px}
+.ez-guide b{display:block;font-size:1.1em}.ez-guide p{margin:4px 0 0}
+.ez-guide ins{color:#1849c6;text-decoration:underline;text-decoration-thickness:2px}.ez-guide del{color:#b42318}
 .ez-plan{margin:14px 0 6px;padding-left:0;list-style:none;counter-reset:pl}
 .ez-plan li{counter-increment:pl;position:relative;padding:8px 0 8px 44px;border-bottom:1px solid var(--line)}
 .ez-plan li:before{content:counter(pl);position:absolute;left:0;top:7px;width:30px;height:30px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center}
@@ -1164,7 +1165,20 @@ function renderCompare() {
   ];
   const TAG = { figure: "Figure changed", wording: "Wording changed", added: "New sentence", removed: "Removed" };
   const where = (x) => (x.after ? pageOrLine(r.pagesAfter, x.after.line) : `line ${x.before.line}`);
-  const what = (x) => x.figures.length ? x.figures.map((f) => `${f.label}: ${f.before} → ${f.after}`).join("; ") : x.kind === "removed" ? "Sentence removed" : x.kind === "added" ? "New sentence" : "Wording only";
+  const snip = (t) => { t = t.trim().replace(/[,;.]$/, ""); return t.length > 48 ? t.slice(0, 46).trim() + "…" : t; };
+  const gist = (x) => {
+    if (!x.words) return "";
+    const a = x.words.before, b = x.words.after, segs = []; let p = 0, q = 0;
+    while (p < a.length || q < b.length) {
+      let d = "", n = "";
+      while (p < a.length && a[p].ch) d += a[p++].t;
+      while (q < b.length && b[q].ch) n += b[q++].t;
+      if (d.trim() || n.trim()) segs.push(d.trim() && n.trim() ? `“${snip(d)}” → “${snip(n)}”` : n.trim() ? `Adds “${snip(n)}”` : `Takes out “${snip(d)}”`);
+      if (p < a.length || q < b.length) { p++; q++; }
+    }
+    return segs.join("; ");
+  };
+  const what = (x) => x.figures.length ? x.figures.map((f) => `${f.label}: ${f.before} → ${f.after}`).join("; ") : x.kind === "removed" ? `Removes “${snip(x.before.text)}”` : x.kind === "added" ? `Adds “${snip(x.after.text)}”` : gist(x) || "Wording changed";
   const callTxt = (i) => c.calls[i] === "material" ? "Material" : c.calls[i] === "not" ? "Not material" : "Not marked";
   const table = ch.length ? `<table class="ez-sum"><thead><tr><th>#</th><th>What changed</th><th>Your call</th></tr></thead><tbody>${ch.map((x, i) => `<tr><td><a href="#chg-${i}" data-jump="chg-${i}">${i + 1}</a></td><td>${esc(what(x))}<br><small class="muted">${esc(where(x))}</small></td><td class="call ${c.calls[i] || ""}" id="sum-call-${i}">${callTxt(i)}</td></tr>`).join("")}</tbody></table>` : "";
   const cards = ch.map((x, i) => `<div class="ez-chg" id="chg-${i}"><span class="num">Change ${i + 1} of ${ch.length}</span><span class="tag ${x.kind}">${TAG[x.kind]}</span>${watchFor(x) ? `<span class="tag watch">Your firm reviews changes to ${esc(watchFor(x))} for materiality</span>` : ""}
@@ -1448,7 +1462,7 @@ function ezPrecBox(f) {
 function ezStep(n, title, todo) {
   if (!ezGuide) return "";
   const dots = [1, 2, 3].map((k) => `<i class="${k < n ? "done" : k === n ? "now" : ""}">${k < n ? "✓" : k}</i>`).join("");
-  return `<div class="ez-step" role="note"><div class="ez-steps" aria-hidden="true">${dots}<span>Step ${n} of 3</span></div><b>${esc(title)}</b><p>${todo}</p>${hearBtn(n)}</div>`;
+  return `<div class="ez-guide" role="note"><div class="ez-steps" aria-hidden="true">${dots}<span>Step ${n} of 3</span></div><b>${esc(title)}</b><p>${todo}</p>${hearBtn(n)}</div>`;
 }
 function redline(w) {
   const a = w.before, b = w.after; let i = 0, j = 0, h = "";

@@ -171,6 +171,29 @@
   .ez-act.ez-tall { position:static; background:none }
 @media (min-width:900px){ .ez-pair { display:grid; grid-template-columns:1fr 1fr; gap:14px; align-items:start } .ez-pair > * { margin-top:0 } }
 .ez-kicker{font-size:.8em;letter-spacing:.04em;text-transform:uppercase;color:var(--accent);font-weight:700;margin:0 0 6px}
+.ez-step{background:#eef6f5;border:1px solid #cfe7e5;border-left:6px solid var(--accent);border-radius:12px;padding:12px 16px;margin:0 0 16px}
+.ez-step .ez-steps{display:flex;align-items:center;gap:6px;font-size:.85em;color:#4a5263;margin-bottom:4px}
+.ez-step .ez-steps i{font-style:normal;width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:#dfe3ea;color:#4a5263;font-weight:700;font-size:.85em}
+.ez-step .ez-steps i.now{background:var(--accent);color:#fff}.ez-step .ez-steps i.done{background:#cfe7e5;color:var(--accent)}
+.ez-step .ez-steps span{margin-left:4px}
+.ez-step b{display:block;font-size:1.1em}.ez-step p{margin:4px 0 0}
+.ez-plan{margin:14px 0 6px;padding-left:0;list-style:none;counter-reset:pl}
+.ez-plan li{counter-increment:pl;position:relative;padding:8px 0 8px 44px;border-bottom:1px solid var(--line)}
+.ez-plan li:before{content:counter(pl);position:absolute;left:0;top:7px;width:30px;height:30px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center}
+.ez-plan li small{display:block;color:#5b6474}
+.ez-sum{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:.92em;margin:10px 0 4px}
+.ez-sum th{background:#f3f6fb;text-align:left;font-weight:700;padding:8px 10px;border-bottom:1px solid var(--line)}
+.ez-sum td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}.ez-sum tr:last-child td{border-bottom:0}
+.ez-sum a{color:var(--accent);font-weight:700}
+.ez-sum .call{white-space:nowrap;color:#5b6474}.ez-sum .call.material{color:var(--high);font-weight:700}.ez-sum .call.not{color:var(--ok);font-weight:700}
+.ez-chg .redline{font:.95em/1.6 Georgia,serif;margin:4px 0}.ez-chg .redline small{display:block;font:600 .8em/1.4 system-ui,sans-serif;color:#5b6474}
+.ez-chg .redline ins,.ez-chg .side ins{color:#1849c6;text-decoration:underline;text-decoration-thickness:2px;background:none}
+.ez-chg .redline del,.ez-chg .side del{color:#b42318;text-decoration:line-through;background:none}
+.ez-chg .num{font-weight:700;color:#4a5263;margin-right:8px}
+.ez-risk{display:inline-block;font-size:.78em;font-weight:700;padding:3px 10px;border-radius:20px;margin:0 0 6px}
+.ez-risk.high{background:#fbe3e3;color:#b42318}.ez-risk.medium{background:#fff1d6;color:#8a5a00}.ez-risk.low{background:#e7ebf2;color:#3b4352}
+.ez-detail{margin:10px 0}.ez-detail summary{cursor:pointer;color:var(--accent);font-weight:700;padding:6px 0}
+.ez-hear{margin:0 0 10px}
 .ez-chg .tag.watch{background:#fff4e0;color:#8a4b00;margin-left:6px}
 .ez-ask{border:1px solid var(--line);border-radius:12px;background:#fff;padding:10px 14px;margin:12px 0}
 .ez-ask .row{display:flex;gap:8px}.ez-ask input{flex:1;min-width:0;font-size:1em;padding:8px 10px;border:1px solid var(--line);border-radius:8px}
@@ -994,6 +1017,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.
 
 // ---------- easy view: one thing per screen, large text, two buttons ----------
 let easyIdx = -1;
+let ezGuide = false; // the guided three-step path from the first screen
 const easyItems = () => byPriority(result.findings);
 const FACE = document.querySelector(".top .face").outerHTML;
 function setMode(easy) {
@@ -1068,7 +1092,7 @@ function renderRules() {
     const cards = c.status === "not_met" ? c.sources.filter((x) => !x.ok).map((x, k) => ezCard(x, "", k, 0.05)).join("") : "";
     return `<li class="${cls}"><span class="mk" aria-hidden="true">${mk}</span><div><b>${esc(c.label)}</b><div class="vals">${c.status === "met" ? "Met. " : c.status === "missing" ? "Missing. " : "Not met. "}${esc(c.detail)}</div>${cards}</div></li>`;
   }).join("");
-  return `${ezFlashMsg ? `<div class="ez-flash" role="status">${esc(ezFlashMsg)}</div>` : ""}<div class="ez-count"><span>Last check</span><span class="ez-chip" title="Items on the fix list so far">On the fix list: ${raised}${call === "raise" ? ` + ${total}` : ""}</span></div>
+  return `${ezFlashMsg ? `<div class="ez-flash" role="status">${esc(ezFlashMsg)}</div>` : ""}${ezStep(2, "Last part of step 2: your firm's own rules", "Your firm sets these rules once and Grace checks every package against them. Choose a button at the bottom: put the rules not met on the fix list, or note them on the file.")}<div class="ez-count"><span>Last check</span><span class="ez-chip" title="Items on the fix list so far">On the fix list: ${raised}${call === "raise" ? ` + ${total}` : ""}</span></div>
     <h2 class="ez-in">Your firm's checklist and the defined terms</h2>
     <p>These are rules your firm sets once, and I check every package against them. ${cl.length ? (bad.length ? `<b>${bad.length} of ${cl.length} are not met.</b>` : `<b>All ${cl.length} are met.</b>`) : "No rules are set yet."}</p>
     <ul class="ez-rules">${li}</ul>
@@ -1139,21 +1163,27 @@ function renderCompare() {
     ...r.checklist.map((x) => `<li><b>Firm checklist:</b> ${esc(x.label)} is now ${x.after === "met" ? "met" : x.after === "missing" ? "missing" : "not met"}.</li>`),
   ];
   const TAG = { figure: "Figure changed", wording: "Wording changed", added: "New sentence", removed: "Removed" };
-  const cards = ch.map((x, i) => `<div class="ez-chg"><span class="tag ${x.kind}">${TAG[x.kind]}</span>${watchFor(x) ? `<span class="tag watch">Your firm reviews changes to ${esc(watchFor(x))} for materiality</span>` : ""}
+  const where = (x) => (x.after ? pageOrLine(r.pagesAfter, x.after.line) : `line ${x.before.line}`);
+  const what = (x) => x.figures.length ? x.figures.map((f) => `${f.label}: ${f.before} → ${f.after}`).join("; ") : x.kind === "removed" ? "Sentence removed" : x.kind === "added" ? "New sentence" : "Wording only";
+  const callTxt = (i) => c.calls[i] === "material" ? "Material" : c.calls[i] === "not" ? "Not material" : "Not marked";
+  const table = ch.length ? `<table class="ez-sum"><thead><tr><th>#</th><th>What changed</th><th>Your call</th></tr></thead><tbody>${ch.map((x, i) => `<tr><td><a href="#chg-${i}" data-jump="chg-${i}">${i + 1}</a></td><td>${esc(what(x))}<br><small class="muted">${esc(where(x))}</small></td><td class="call ${c.calls[i] || ""}" id="sum-call-${i}">${callTxt(i)}</td></tr>`).join("")}</tbody></table>` : "";
+  const cards = ch.map((x, i) => `<div class="ez-chg" id="chg-${i}"><span class="num">Change ${i + 1} of ${ch.length}</span><span class="tag ${x.kind}">${TAG[x.kind]}</span>${watchFor(x) ? `<span class="tag watch">Your firm reviews changes to ${esc(watchFor(x))} for materiality</span>` : ""}
     ${x.figures.map((f) => `<div class="fig">${esc(f.label)}: ${esc(f.before)} → ${esc(f.after)}</div>`).join("")}
-    ${x.before ? `<div class="side"><small>Before, line ${x.before.line}</small>“${x.words ? cmpWords(x.words.before, "del") : `<del>${esc(x.before.text)}</del>`}”</div>` : ""}
-    ${x.after ? `<div class="side"><small>Revised, ${pageOrLine(r.pagesAfter, x.after.line)}</small>“${x.words ? cmpWords(x.words.after, "mark") : `<mark>${esc(x.after.text)}</mark>`}”</div>` : ""}
+    ${x.words ? `<div class="redline"><small>Redline, ${esc(where(x))}</small>${redline(x.words)}</div>` : x.before && !x.after ? `<div class="redline"><small>Removed, line ${x.before.line}</small><del>${esc(x.before.text)}</del></div>` : x.after && !x.before ? `<div class="redline"><small>New, ${esc(where(x))}</small><ins>${esc(x.after.text)}</ins></div>` : `<div class="redline"><small>Redline, ${esc(where(x))}</small><del>${esc(x.before.text)}</del> <ins>${esc(x.after.text)}</ins></div>`}
     <div class="calls" role="group" aria-label="Your call on change ${i + 1}"><button data-ez="chg" data-i="${i}" data-v="material" class="${c.calls[i] === "material" ? "on" : ""}" aria-pressed="${c.calls[i] === "material"}">Material</button><button data-ez="chg" data-i="${i}" data-v="not" class="${c.calls[i] === "not" ? "on" : ""}" aria-pressed="${c.calls[i] === "not"}">Not material</button></div></div>`).join("");
-  return `<h2>What changed in the ${esc(shortName(origTitle(r.docId)))}</h2>
-    <p class="muted">Compared with ${c.name ? `your file ${esc(c.name)}` : "the sample revised version"}.</p>
+  const guided = ezGuide && c.from === "home";
+  return `${guided ? ezStep(1, `Mark each of the ${ch.length} changes`, "Below is every change in the amended disclosure statement, shown as a redline: <ins>added words underlined in blue</ins>, <del>removed words struck through in red</del>. Under each change, tap <b>Material</b> or <b>Not material</b>. Grace doesn't make this call for you. When you're done, press the green button at the bottom.") : ""}
+    <h2>What changed in the ${esc(shortName(origTitle(r.docId)))}</h2>
+    <p class="muted">Compared with ${c.name ? `your file ${esc(c.name)}` : "the version buyers already have"}.</p>
     <p class="lead">${ch.length ? `<b>${ch.length} change${ch.length === 1 ? "" : "s"}:</b> ${parts.join(", ")}.` : "<b>No changes.</b> The two versions say the same thing."}</p>
-    ${ch.length ? `<div class="ez-effects"><b>What it does to the package</b><ul style="padding-left:18px;margin:6px 0 0">${fx.join("") || "<li>No disagreement with the other documents changes.</li>"}</ul></div>` : ""}
+    ${table}
+    ${ch.length ? `<div class="ez-effects"><b>What this does to the rest of the package</b><ul style="padding-left:18px;margin:6px 0 0">${fx.join("") || "<li>No disagreement with the other documents changes.</li>"}</ul></div>` : ""}
     ${cards}
-    ${ch.length ? `<div class="ez-say">${MINI()}<p>Whether any of these is a material change is the lawyer's call, so mark each one. I list every change so none is missed, including wording that changes no figure.</p></div>
-    <p class="lead" id="cmp-tally">${cmpTally(c)}</p>
-    ${unlocked() ? `<button class="ez-big ez-go" data-ez="dl-changes">Download the change list<small>Word document, with every quote and your calls</small></button><button class="ez-big ez-alt" data-ez="dl-notice">Download a draft notice to purchasers<small>Word, listing the changes you marked material, for counsel to complete</small></button>` : `<p class="ez-why">The change list downloads as a Word file once a lawyer approves the report.${approval ? " Something changed since it was approved, so it needs approving again." : ""}</p>`}` : ""}
-    <div class="ez-act ez-tall">${ch.length ? `<button class="ez-big ez-go" data-ez="cmp-use">Use the revised version in the review<small>Replaces the ${esc(shortName(origTitle(r.docId)))} and checks everything again</small></button>` : ""}
-    <button class="ez-big ez-alt" data-ez="cmp-back">Go back</button></div>`;
+    ${ch.length && !guided ? `<div class="ez-say">${MINI()}<p>Whether any of these is a material change is the lawyer's call, so mark each one. I list every change so none is missed, including wording that changes no figure.</p></div>` : ""}
+    ${ch.length ? `<p class="lead" id="cmp-tally">${cmpTally(c)}</p>
+    ${unlocked() ? `<button class="ez-big ez-go" data-ez="dl-changes">Download the change list<small>Word document, with every quote and your calls</small></button><button class="ez-big ez-alt" data-ez="dl-notice">Download a draft notice to purchasers<small>Word, listing the changes you marked material, for counsel to complete</small></button>` : `<p class="muted">${guided ? "You download the change list at step 3, once you approve." : "The change list downloads as a Word file once a lawyer approves the report."}${approval ? " Something changed since it was approved, so it needs approving again." : ""}</p>`}` : ""}
+    <div class="ez-act ez-tall">${ch.length ? (guided ? `<button class="ez-big ez-go" data-ez="cmp-use">Next: step 2 of 3<small>Check the amended version against the other four documents</small></button>` : `<button class="ez-big ez-go" data-ez="cmp-use">Use the revised version in the review<small>Replaces the ${esc(shortName(origTitle(r.docId)))} and checks everything again</small></button>`) : ""}
+    <button class="ez-big ez-alt" data-ez="cmp-back">${guided ? "Back to the start" : "Go back"}</button></div>`;
 }
 // How Grace works: one assistant directing five checks, each writing to one record for the matter,
 // with the measured result of this review; then where the documents go, on this link and in the private version.
@@ -1355,6 +1385,7 @@ function callChange(i, v) {
   log_("change.called", { reason: `Change ${i + 1}: ${c.calls[i] === "material" ? "material" : c.calls[i] === "not" ? "not material" : "call cleared"}` });
   document.querySelectorAll(`[data-ez="chg"][data-i="${i}"]`).forEach((b) => { const on = c.calls[i] === b.dataset.v; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
   const t = $("cmp-tally"); if (t) t.innerHTML = cmpTally(c);
+  const sc = $("sum-call-" + i); if (sc) { sc.className = "call " + (c.calls[i] || ""); sc.textContent = c.calls[i] === "material" ? "Material" : c.calls[i] === "not" ? "Not material" : "Not marked"; }
 }
 function runCompare(docId, text, name, pages) {
   const body = /^# /m.test(String(text).split("\n")[0]) ? String(text) : `# ${origTitle(docId)}\n\n${text}`;
@@ -1378,8 +1409,9 @@ function useRevision() {
   c.used = true;
   run("revised version used");
   const n = result.findings.length;
-  ezCompare = null; easyIdx = -1;
-  toast(`Checked again: ${n} places disagree now${wasApproved ? ". Downloads are locked until a lawyer approves again" : ""}`);
+  ezCompare = null;
+  if (ezGuide) { easyIdx = 0; ezFlashMsg = `The amended disclosure statement is now part of the package. I checked all five documents again: ${n} places disagree.`; }
+  else { easyIdx = -1; toast(`Checked again: ${n} places disagree now${wasApproved ? ". Downloads are locked until a lawyer approves again" : ""}`); }
   renderEasy();
 }
 $("rev-file").addEventListener("change", async () => {
@@ -1413,6 +1445,21 @@ function ezPrecBox(f) {
   const quotes = open ? p.earlier.slice().sort((a, b) => a.year - b.year || a.docId.localeCompare(b.docId)).map((e) => `<div class="pq"><small>${esc(e.project)} (${e.year}), ${esc(shortName(e.docTitle))}, line ${e.line} · ✓ found word for word</small>“${esc(e.quote)}”</div>`).join("") : "";
   return `<div class="ez-prec ez-in" style="animation-delay:.5s"><b>Your earlier projects</b>${esc(precedentLine(p))}${quotes}<div><button class="ez-small" data-ez="prec" data-key="${esc(f.key)}">${open ? "Hide their wording" : "Show their wording"}</button></div></div>`;
 }
+function ezStep(n, title, todo) {
+  if (!ezGuide) return "";
+  const dots = [1, 2, 3].map((k) => `<i class="${k < n ? "done" : k === n ? "now" : ""}">${k < n ? "✓" : k}</i>`).join("");
+  return `<div class="ez-step" role="note"><div class="ez-steps" aria-hidden="true">${dots}<span>Step ${n} of 3</span></div><b>${esc(title)}</b><p>${todo}</p>${hearBtn(n)}</div>`;
+}
+function redline(w) {
+  const a = w.before, b = w.after; let i = 0, j = 0, h = "";
+  while (i < a.length || j < b.length) {
+    if (i < a.length && a[i].ch) { let t = ""; while (i < a.length && a[i].ch) t += a[i++].t; h += `<del>${esc(t)}</del>`; continue; }
+    if (j < b.length && b[j].ch) { let t = ""; while (j < b.length && b[j].ch) t += b[j++].t; h += `<ins>${esc(t)}</ins>`; continue; }
+    h += esc(i < a.length ? a[i].t : b[j].t); i++; j++;
+  }
+  return h;
+}
+const RISK = { high: "High risk", medium: "Medium risk", low: "Low risk" };
 function ezCount(i, n) {
   const items = easyItems(), raised = items.filter((f) => decisions[f.key] === "raise").length;
   const pop = raised !== ezLetterSeen; ezLetterSeen = raised;
@@ -1597,6 +1644,16 @@ function correctionsText() {
   const n = correctionsCount(result, decisions);
   return n ? `${n} sentence${n === 1 ? "" : "s"} rewritten with the figure you chose for each item on the fix list. Open it in Word and accept or reject each change under Review.` : "Choose a figure on a problem (\"Fix it: use …\") and I draft the corrected sentence here.";
 }
+const STEP_CLIPS = __STEP_CLIPS__;
+let stepAudio = null;
+function hearBtn(n) { return STEP_CLIPS && STEP_CLIPS[n] ? `<p class="ez-hear"><button class="ez-small" data-ez="hear" data-n="${n}">${stepAudio && stepAudio.n === n && !stepAudio.a.paused ? "Stop" : "Hear the instructions"}</button></p>` : ""; }
+function hearStep(n) {
+  if (stepAudio) { const same = stepAudio.n === n && !stepAudio.a.paused; stepAudio.a.pause(); stepAudio = null; if (same) return renderEasy(); }
+  const a = new Audio(STEP_CLIPS[n]); stepAudio = { n, a };
+  a.onended = () => { stepAudio = null; renderEasy(); };
+  try { const pr = a.play(); if (pr && pr.catch) pr.catch(() => { stepAudio = null; renderEasy(); }); } catch { stepAudio = null; }
+  renderEasy();
+}
 const readBtn = () => CAN_READ ? `<button class="ez-small" data-ez="read" aria-pressed="${readOn}">${readOn ? "Stop reading aloud" : "Read it to me"}</button>` : "";
 function renderEasy() {
   const n = result.findings.length, el = $("easy"), items = easyItems();
@@ -1627,27 +1684,34 @@ function renderEasy() {
     ezSrc = null;
     const anim = !ezWelcomed, after = (s) => (anim ? ` ez-in" style="animation-delay:${s}s` : "");
     const amendN = (() => { try { return compareVersions(ORIGINAL_DOCS, "01-disclosure-statement", REVISED_SAMPLE, rules).changes.length; } catch { return 0; } })();
-    h = `<p class="ez-kicker">Grace · condo document check</p>
-      <h1>An amended disclosure statement came in. Check every change in a few minutes.</h1>
-      <p class="lead">Grace compares the amended disclosure statement with the version buyers already have. Every change is quoted from both versions, side by side, and the amended version is checked again against the declaration, the budget and the agreement. You decide which changes are material.</p>
-      <div class="ez-act"><button class="ez-big ez-go" data-ez="amend">Check the amended disclosure statement<small>Made-up example${amendN ? `: ${amendN} changes` : ""}</small></button>
-      <button class="ez-big ez-alt" data-ez="next">Check the whole package for disagreements<small>${n} places where the five documents don't agree</small></button></div>
-      <p class="muted">The documents are a made-up package, Maple Ridge Towers: five documents, about ${(Math.round(packageWords() / 500) * 500).toLocaleString("en-CA")} words, written to read like a real package. Nothing you type or open here leaves this page. A lawyer makes every decision.</p>
-      <details class="ez-more" style="margin-top:18px"><summary>More</summary><p><button class="ez-small" data-ez="how">How Grace works, and how to check her</button><button class="ez-small" data-ez="blind">Test Grace blind</button><button class="ez-small" data-ez="own">Read one of your own documents, in this browser only</button><button class="ez-small" data-ez="dates">Key dates and deadlines</button>${SHAREABLE ? `<button class="ez-small" data-ez="share">Send this to a colleague</button>` : ""}</p></details>
+    ezGuide = false;
+    h = `<p class="ez-kicker">Grace · condo document check · demonstration</p>
+      <h1>Try Grace on a made-up condo file. It takes about five minutes.</h1>
+      <p class="lead">You act for the developer of Maple Ridge Towers, a made-up condo project. The developer has just sent you an <b>amended disclosure statement</b>. Buyers already have the old one, so you need to know exactly what changed, and whether the change makes it disagree with the other documents. Grace has read all five documents. You make every decision.</p>
+      <ol class="ez-plan">
+        <li><b>Mark each change</b><small>Grace shows the ${amendN || ""} changes as a redline. You mark each one material or not material.</small></li>
+        <li><b>Decide where the documents disagree</b><small>${n} places, one screen each. You choose: fix it, or note it on the file.</small></li>
+        <li><b>Approve and download</b><small>Type your name, then download the fix list and the change list as Word files.</small></li>
+      </ol>
+      <div class="ez-act"><button class="ez-big ez-go" data-ez="start">Start<small>Step 1 of 3: the amended disclosure statement</small></button></div>
+      <p class="muted">Every document here is made up, written to read like a real package (about ${(Math.round(packageWords() / 500) * 500).toLocaleString("en-CA")} words). Nothing you type or open here leaves this page.</p>
+      <details class="ez-more" style="margin-top:18px"><summary>More</summary><p><button class="ez-small" data-ez="next">Check only the whole package for disagreements (${n})</button><button class="ez-small" data-ez="how">How Grace works, and how to check her</button><button class="ez-small" data-ez="blind">Test Grace blind</button><button class="ez-small" data-ez="own">Read one of your own documents, in this browser only</button><button class="ez-small" data-ez="dates">Key dates and deadlines</button>${SHAREABLE ? `<button class="ez-small" data-ez="share">Send this to a colleague</button>` : ""}</p></details>
       <p class="muted" id="ez-share-box"></p>
       <p class="muted" style="margin-top:28px;border-top:1px solid var(--line);padding-top:14px">Made by XIO AI Inc., Toronto. Grace is software, not a person.</p>`;
     ezWelcomed = true;
   } else if (easyIdx < n) {
     const f = items[easyIdx], call = decisions[f.key];
     const st = stepFor(result, decisions, f.key);
-    h = `${ezCount(easyIdx, n)}
-      ${ezFlashMsg ? `<div class="ez-flash" role="status">${esc(ezFlashMsg)}</div>` : ""}
+    h = `${ezFlashMsg ? `<div class="ez-flash" role="status">${esc(ezFlashMsg)}</div>` : ""}
+      ${ezStep(2, `Problem ${easyIdx + 1} of ${n}: choose what to do`, "Two documents give different answers on the same point. Read the two quotes, then choose one of the buttons at the bottom. The next problem opens by itself.")}
+      ${ezCount(easyIdx, n)}
+      <span class="ez-risk ${esc(f.severity)}">${RISK[f.severity] || ""}</span>
       <h2 class="ez-in">${esc(f.label)}</h2>
       <p>These two documents give different answers:</p>
       <div class="ez-pair">${f.sources.map((s, k) => ezCard(s, f.key, k, 0)).join("")}</div>
       ${st.note ? `<div class="ez-say ez-in" style="animation-delay:.45s">${MINI()}<p>${esc(st.note)}</p></div>` : ""}
       <div class="ez-why"><b>Why it matters</b>${esc(f.why)}</div>
-      ${ezPrecBox(f)}
+      ${ezPrecBox(f) ? `<details class="ez-detail"><summary>What your earlier projects said</summary>${ezPrecBox(f)}</details>` : ""}
       ${call ? `<div class="ez-done">You chose: <b>${esc(DECISIONS[call])}</b></div>` : ""}
       <p style="margin-top:4px">${easyIdx > 0 ? `<button class="ez-small" data-ez="back">Go back</button>` : `<button class="ez-small" data-ez="home">Back to the start</button>`}${call ? `<button class="ez-small" data-ez="skip">Keep my choice and go on</button>` : ""}${listenBtn()}${readBtn()}<button class="ez-small" data-ez="ask">Ask about this item</button></p>
       ${ezAskBox(f)}
@@ -1662,7 +1726,8 @@ function renderEasy() {
     easyIdx = n; h = renderRules();
   } else {
     const p = progress(result, decisions), ok = unlocked();
-    h = `<div class="ez-face"><svg class="ez-tick" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M14 27l8 8 16-17"/></svg><div><b style="font-size:1.25em">All ${n} done.</b><br><span class="muted">I wrote the fix list from your choices.</span></div></div>${listenBtn() ? `<p>${listenBtn()}</p>` : ""}
+    const cmpUsed = lastCmp && lastCmp.res && lastCmp.used;
+    h = `${ezStep(3, ok ? "Download your documents" : "Approve, then download", ok ? "Download the fix list for your drafting team" + (cmpUsed ? " and the change list for the file" : "") + ". Everything is a Word file you can edit." : "Type your name and press Approve. Nothing downloads until a lawyer approves.")}<div class="ez-face"><svg class="ez-tick" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M14 27l8 8 16-17"/></svg><div><b style="font-size:1.25em">All ${n} done.</b><br><span class="muted">I wrote the fix list from your choices.</span></div></div>${listenBtn() ? `<p>${listenBtn()}</p>` : ""}
       <p class="lead">You put <b>${p.raise}</b> on the fix list and noted <b>${p.note}</b> on the file.</p>
       ${(() => { const cl = result.checklist || [], b = cl.filter((c) => c.status !== "met").length; return cl.length ? `<p>Your firm's checklist: <b>${b ? `${b} of ${cl.length} rules not met` : `all ${cl.length} rules met`}</b>${b ? (decisions.checklist === "note" ? ", noted on the file." : ", in their own section of the fix list.") : "."} <button class="ez-small" data-ez="rules">See the checklist</button></p>` : ""; })()}
       ${(() => { const ti = (result.terms || {}).items || []; return ti.length ? `<p>Defined terms and schedules: <b>${ti.length} to look at</b>${decisions.terms === "note" ? ", noted on the file." : ", at the end of the fix list."}</p>` : ""; })()}
@@ -1671,6 +1736,7 @@ function renderEasy() {
       <div class="ez-letter ez-in">${esc(requisitionLetter(result, approval, decisions).split("\n").slice(0, 40).join("\n"))}\n…</div>
       ${ok ? `<div class="ez-done ez-in">${approval.preparedBy ? `Prepared by <b>${esc(approval.preparedBy)}</b>, approved` : "Approved"} by <b>${esc(approval.reviewer)}</b>. Your documents are ready.<br><span class="muted">${esc(signoffNote(approval))}</span>${approval.method === "device" ? ` <button class="ez-small" data-ez="check-sigs">Check the signatures</button>` : ""}<span id="ez-sigcheck"></span></div>
         <button class="ez-big ez-go" data-ez="dl-letter">Download the fix list<small>Word document</small></button>
+        ${cmpUsed ? `<button class="ez-big ez-alt" data-ez="dl-changes">Download the change list for the amended disclosure statement<small>Word, every change with your material or not material call</small></button><button class="ez-big ez-alt" data-ez="dl-notice">Download a draft notice to purchasers<small>Word, for counsel to complete</small></button>` : ""}
         ${correctionsCount(result, decisions) ? `<button class="ez-big ez-alt" data-ez="dl-corrections">Download the drafted corrections<small>Word, with tracked changes: ${correctionsCount(result, decisions)} sentences rewritten</small></button>` : ""}
         <button class="ez-big ez-alt" data-ez="dl-pack">Print the full review pack, or save it as a PDF<small>Fix list, memo, checks and sign-off in one</small></button>
         <details class="ez-more"><summary>Other files</summary>
@@ -1678,7 +1744,7 @@ function renderEasy() {
         <button class="ez-big ez-alt" data-ez="dl-register">Download the list of problems<small>Excel spreadsheet</small></button>
         <button class="ez-big ez-alt" data-ez="dl-dates">Add the key dates to your calendar<small>Calendar file with reminders</small></button>
         <button class="ez-big ez-alt" data-ez="dl-record">Download the record of how AI was used<small>Word document, for the matter file</small></button>
-        ${lastCmp && lastCmp.res ? `<button class="ez-big ez-alt" data-ez="dl-changes">Download the change list for the revised version<small>Word document</small></button>` : ""}</details>`
+        ${lastCmp && lastCmp.res && !cmpUsed ? `<button class="ez-big ez-alt" data-ez="dl-changes">Download the change list for the revised version<small>Word document</small></button>` : ""}</details>`
       : !firmSignoff && !keyModeSigning() ? `<p><b>${approval ? "Something changed since it was approved. Please approve again." : "Approve it, and your documents are ready."}</b></p>
         ${approveError ? `<p class="ez-why" role="alert">${esc(approveError)}</p>` : ""}
         <label class="ez-lbl" for="ez-solo">Your name</label>
@@ -1775,6 +1841,8 @@ function easyDecide(call, pick) {
   easyIdx++; renderEasy();
 }
 $("easy").addEventListener("click", (e) => {
+  const j = e.target.closest("a[data-jump]");
+  if (j) { e.preventDefault(); const t = $(j.dataset.jump); if (t && t.scrollIntoView) t.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
   const b = e.target.closest("button[data-ez]"); if (!b) return;
   const a = b.dataset.ez, n = result.findings.length;
   if (a === "listen") { toggleListen(); return; }
@@ -1791,6 +1859,8 @@ $("easy").addEventListener("click", (e) => {
   if (a === "prec") { const k = b.dataset.key; ezPrecOpen[k] = !ezPrecOpen[k]; return renderEasy(); }
   if (a === "cmp") { ezHow = false; ezSrc = null; ezCheck = false; ezRulesEdit = null; ezCompare = { from: easyIdx, docId: "01-disclosure-statement", res: null }; return renderEasy(); }
   if (a === "cmp-sample") return runCompare("01-disclosure-statement", REVISED_SAMPLE, "");
+  if (a === "hear") return hearStep(Number(b.dataset.n));
+  if (a === "start") { ezGuide = true; ezCompare = { from: "home", docId: "01-disclosure-statement", calls: {} }; return runCompare("01-disclosure-statement", REVISED_SAMPLE, ""); }
   if (a === "amend") { ezCompare = { from: "home", docId: "01-disclosure-statement", calls: {} }; return runCompare("01-disclosure-statement", REVISED_SAMPLE, ""); }
   if (a === "cmp-own") { const sel = $("cmp-doc"); if (sel) ezCompare.docId = sel.value; const inp = $("rev-file"); inp.value = ""; inp.click(); return; }
   if (a === "cmp-use") return useRevision();

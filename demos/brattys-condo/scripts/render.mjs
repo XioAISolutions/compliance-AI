@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { loadPackage, loadPrecedents } from "../engine/load.mjs";
 
 const root = new URL("..", import.meta.url).pathname;
@@ -33,6 +33,7 @@ export function render(mode, opts = {}) {
     .replace("__LIVE__", (hosted || mode === "server") && opts.live ? "true" : "false")
     .replace("__VOICE__", hosted && opts.voice ? "true" : "false")
     .replace("__CLIPS__", hosted ? "true" : "false")
+    .replace("__STEP_CLIPS__", hosted && existsSync(`${root}web/assets/voice/step1.mp3`) ? JSON.stringify({ 1: "/voice/step1.mp3", 2: "/voice/step2.mp3", 3: "/voice/step3.mp3" }) : "null")
     .replace("__LOCAL_MODEL__", opts.localModel ? "true" : "false")
     .replace("__MODEL_READ__", opts.modelRead ? "true" : "false")
     .replace("__LIMIT_READER__", limit)

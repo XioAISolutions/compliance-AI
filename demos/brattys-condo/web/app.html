@@ -1459,8 +1459,9 @@ function ezPrecBox(f) {
   const quotes = open ? p.earlier.slice().sort((a, b) => a.year - b.year || a.docId.localeCompare(b.docId)).map((e) => `<div class="pq"><small>${esc(e.project)} (${e.year}), ${esc(shortName(e.docTitle))}, line ${e.line} · ✓ found word for word</small>“${esc(e.quote)}”</div>`).join("") : "";
   return `<div class="ez-prec ez-in" style="animation-delay:.5s"><b>Your earlier projects</b>${esc(precedentLine(p))}${quotes}<div><button class="ez-small" data-ez="prec" data-key="${esc(f.key)}">${open ? "Hide their wording" : "Show their wording"}</button></div></div>`;
 }
-function ezStep(n, title, todo) {
+function ezStep(n, title, todo, compact) {
   if (!ezGuide) return "";
+  if (compact) return `<div class="ez-guide" role="note"><div class="ez-steps" aria-hidden="true">${[1, 2, 3].map((k) => `<i class="${k < n ? "done" : k === n ? "now" : ""}">${k < n ? "✓" : k}</i>`).join("")}<span>Step ${n} of 3 · ${esc(title)}</span></div></div>`;
   const dots = [1, 2, 3].map((k) => `<i class="${k < n ? "done" : k === n ? "now" : ""}">${k < n ? "✓" : k}</i>`).join("");
   return `<div class="ez-guide" role="note"><div class="ez-steps" aria-hidden="true">${dots}<span>Step ${n} of 3</span></div><b>${esc(title)}</b><p>${todo}</p>${hearBtn(n)}</div>`;
 }
@@ -1468,7 +1469,7 @@ function redline(w) {
   const a = w.before, b = w.after; let i = 0, j = 0, h = "";
   while (i < a.length || j < b.length) {
     if (i < a.length && a[i].ch) { let t = ""; while (i < a.length && a[i].ch) t += a[i++].t; h += `<del>${esc(t)}</del>`; continue; }
-    if (j < b.length && b[j].ch) { let t = ""; while (j < b.length && b[j].ch) t += b[j++].t; h += `<ins>${esc(t)}</ins>`; continue; }
+    if (j < b.length && b[j].ch) { let t = ""; while (j < b.length && b[j].ch) t += b[j++].t; h += `${h.endsWith("</del>") ? " " : ""}<ins>${esc(t)}</ins>`; continue; }
     h += esc(i < a.length ? a[i].t : b[j].t); i++; j++;
   }
   return h;
@@ -1662,11 +1663,13 @@ const STEP_CLIPS = __STEP_CLIPS__;
 let stepAudio = null;
 function hearBtn(n) { return STEP_CLIPS && STEP_CLIPS[n] ? `<p class="ez-hear"><button class="ez-small" data-ez="hear" data-n="${n}">${stepAudio && stepAudio.n === n && !stepAudio.a.paused ? "Stop" : "Hear the instructions"}</button></p>` : ""; }
 function hearStep(n) {
-  if (stepAudio) { const same = stepAudio.n === n && !stepAudio.a.paused; stepAudio.a.pause(); stepAudio = null; if (same) return renderEasy(); }
+  // Updates only the button label, so the page never jumps while someone is reading or marking.
+  const label = (txt) => document.querySelectorAll('[data-ez="hear"]').forEach((b) => { b.textContent = txt; });
+  if (stepAudio) { const same = stepAudio.n === n && !stepAudio.a.paused; stepAudio.a.pause(); stepAudio = null; label("Hear the instructions"); if (same) return; }
   const a = new Audio(STEP_CLIPS[n]); stepAudio = { n, a };
-  a.onended = () => { stepAudio = null; renderEasy(); };
-  try { const pr = a.play(); if (pr && pr.catch) pr.catch(() => { stepAudio = null; renderEasy(); }); } catch { stepAudio = null; }
-  renderEasy();
+  a.onended = () => { stepAudio = null; label("Hear the instructions"); };
+  try { const pr = a.play(); if (pr && pr.catch) pr.catch(() => { stepAudio = null; label("Hear the instructions"); }); } catch { stepAudio = null; return; }
+  label("Stop");
 }
 const readBtn = () => CAN_READ ? `<button class="ez-small" data-ez="read" aria-pressed="${readOn}">${readOn ? "Stop reading aloud" : "Read it to me"}</button>` : "";
 function renderEasy() {
@@ -1717,7 +1720,7 @@ function renderEasy() {
     const f = items[easyIdx], call = decisions[f.key];
     const st = stepFor(result, decisions, f.key);
     h = `${ezFlashMsg ? `<div class="ez-flash" role="status">${esc(ezFlashMsg)}</div>` : ""}
-      ${ezStep(2, `Problem ${easyIdx + 1} of ${n}: choose what to do`, "Two documents give different answers on the same point. Read the two quotes, then choose one of the buttons at the bottom. The next problem opens by itself.")}
+      ${ezStep(2, "Choose what to do on each problem", "Two documents give different answers on the same point. Read the two quotes, then choose one of the buttons at the bottom. The next problem opens by itself.", easyIdx > 0)}
       ${ezCount(easyIdx, n)}
       <span class="ez-risk ${esc(f.severity)}">${RISK[f.severity] || ""}</span>
       <h2 class="ez-in">${esc(f.label)}</h2>

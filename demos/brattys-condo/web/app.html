@@ -182,6 +182,23 @@
 .ez-plan li{counter-increment:pl;position:relative;padding:8px 0 8px 44px;border-bottom:1px solid var(--line)}
 .ez-plan li:before{content:counter(pl);position:absolute;left:0;top:7px;width:30px;height:30px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center}
 .ez-plan li small{display:block;color:#5b6474}
+.ez-sec{font-size:.8em;letter-spacing:.05em;text-transform:uppercase;color:#4a5263;margin:22px 0 8px;font-weight:700}
+.ez-card{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:10px 0;font:inherit;color:inherit;cursor:pointer}
+.ez-card:active{transform:scale(.99)}
+.ez-card.go{border:2px solid var(--accent);box-shadow:0 2px 10px rgba(10,116,112,.12)}
+.ez-card .top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.82em;color:#5b6474;margin-bottom:4px}
+.ez-card .top .pill{background:var(--accent);color:#fff;border-radius:20px;padding:2px 10px;font-weight:700;white-space:nowrap}
+.ez-card .top .pill.warn{background:#fff1d6;color:#8a5a00}
+.ez-card b.t{display:block;font-size:1.08em;margin-bottom:2px}
+.ez-card .d{display:block;color:#3b4352;font-size:.95em}
+.ez-card .cta{display:block;margin-top:10px;color:var(--accent);font-weight:700}
+.ez-card.go .cta{background:var(--accent);color:#fff;border-radius:10px;padding:10px 12px;text-align:center}
+.ez-rows{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.ez-rows>div,.ez-rows>button{display:flex;justify-content:space-between;gap:10px;padding:12px 16px;border:0;border-bottom:1px solid var(--line);background:none;width:100%;text-align:left;font:inherit;color:inherit}
+.ez-rows>:last-child{border-bottom:0}.ez-rows>button{cursor:pointer}
+.ez-rows small{display:block;color:#5b6474}.ez-rows .st{font-size:.82em;white-space:nowrap;color:#5b6474}.ez-rows .st.on{color:var(--accent);font-weight:700}
+.ez-soon{background:#f3f6fb;border:1px dashed #b8c2d3;border-radius:14px;padding:12px 16px}
+.ez-soon p{margin:0 0 6px;color:#4a5263}.ez-soon ul{margin:0;padding-left:18px;color:#4a5263}.ez-soon li{margin:4px 0}
 .ez-sum{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:.92em;margin:10px 0 4px}
 .ez-sum th{background:#f3f6fb;text-align:left;font-weight:700;padding:8px 10px;border-bottom:1px solid var(--line)}
 .ez-sum td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}.ez-sum tr:last-child td{border-bottom:0}
@@ -1702,17 +1719,33 @@ function renderEasy() {
     const anim = !ezWelcomed, after = (s) => (anim ? ` ez-in" style="animation-delay:${s}s` : "");
     const amendN = (() => { try { return compareVersions(ORIGINAL_DOCS, "01-disclosure-statement", REVISED_SAMPLE, rules).changes.length; } catch { return 0; } })();
     ezGuide = false;
-    h = `<p class="ez-kicker">Grace · condo document check · demonstration</p>
-      <h1>Try Grace on a made-up condo file. It takes about five minutes.</h1>
-      <p class="lead">You act for the developer of Maple Ridge Towers, a made-up condo project. The developer has just sent you an <b>amended disclosure statement</b>. Buyers already have the old one, so you need to know exactly what changed, and whether the change makes it disagree with the other documents. Grace has read all five documents. You make every decision.</p>
-      <ol class="ez-plan">
-        <li><b>Mark each change</b><small>Grace shows the ${amendN || ""} changes as a redline. You mark each one material or not material.</small></li>
-        <li><b>Decide where the documents disagree</b><small>${n} places, one screen each. You choose: fix it, or note it on the file.</small></li>
-        <li><b>Approve and download</b><small>Type your name, then download the fix list and the change list as Word files.</small></li>
-      </ol>
-      <div class="ez-act"><button class="ez-big ez-go" data-ez="start">Start<small>Step 1 of 3: the amended disclosure statement</small></button></div>
-      <p class="muted">Every document here is made up, written to read like a real package (about ${(Math.round(packageWords() / 500) * 500).toLocaleString("en-CA")} words). Nothing you type or open here leaves this page.</p>
-      <details class="ez-more" style="margin-top:18px"><summary>More</summary><p><button class="ez-small" data-ez="next">Check only the whole package for disagreements (${n})</button><button class="ez-small" data-ez="how">How Grace works, and how to check her</button><button class="ez-small" data-ez="blind">Test Grace blind</button><button class="ez-small" data-ez="own">Read one of your own documents, in this browser only</button><button class="ez-small" data-ez="dates">Key dates and deadlines</button>${SHAREABLE ? `<button class="ez-small" data-ez="share">Send this to a colleague</button>` : ""}</p></details>
+    const kd = (() => { try { return keyDates(docs); } catch { return { items: [], warnings: [] }; } })(), d0 = kd.items[0];
+    const cl = result.checklist || [], clBad = cl.filter((c) => c.status !== "met").length, nTerms = ((result.terms || {}).items || []).length;
+    h = `<p class="ez-kicker">Grace · your firm's desk · demonstration</p>
+      <h1>Good morning. Here's what needs a lawyer today.</h1>
+      <p class="lead">A made-up condo practice that acts for developers. Grace has read everything that came in overnight. Start with the first card.</p>
+      <p class="ez-sec">Needs you today</p>
+      <button class="ez-card go" data-ez="start"><span class="top"><span>Maple Ridge Towers · Northgate</span><span class="pill">Start here</span></span>
+        <b class="t">The amended disclosure statement arrived</b><span class="d">${amendN || ""} changes since the version buyers have. You mark each one material or not, then Grace checks all five documents again. Step 1 of 3.</span>
+        <span class="cta">Start the review, about 5 minutes</span></button>
+      ${d0 ? `<button class="ez-card" data-ez="dates"><span class="top"><span>Maple Ridge Towers · key dates</span>${kd.warnings.length ? `<span class="pill warn">${kd.warnings.length === 1 ? "1 date disagrees" : `${kd.warnings.length} dates disagree`}</span>` : ""}</span>
+        <b class="t">${esc(d0.label)}: ${esc(displayValue("date", d0.date))}</b><span class="d">Counted from the package's own dates. ${kd.items.length} dates in all.</span><span class="cta">See the dates</span></button>` : ""}
+      ${cl.length ? `<button class="ez-card" data-ez="rules"><span class="top"><span>Maple Ridge Towers · your firm's rules</span></span>
+        <b class="t">${clBad ? `${clBad} of ${cl.length} checklist rules not met` : `All ${cl.length} checklist rules met`}</b><span class="d">Plus ${nTerms} drafting slips in defined terms and schedules.</span><span class="cta">See the checklist</span></button>` : ""}
+      <p class="ez-sec">Matters</p>
+      <div class="ez-rows">
+        <button data-ez="start"><span><b>Maple Ridge Towers</b><small>Northgate Fictional Homes Inc. · amended disclosure statement</small></span><span class="st on">In review</span></button>
+        <div><span><b>Lakeshore Commons</b><small>Same developer · 2025 · Grace compares its wording</small></span><span class="st">Closed</span></div>
+        <div><span><b>Birch Hill Residences</b><small>Same developer · 2023 · Grace compares its wording</small></span><span class="st">Closed</span></div>
+      </div>
+      <p class="ez-sec">What your firm's version can add</p>
+      <div class="ez-soon"><p>Not in this demo. Tell us which you'd want first:</p><ul>
+        <li>Per-unit closings: each statement of adjustments checked against its agreement</li>
+        <li>Lender files: the commitment letter checked against the charge and security</li>
+        <li>New documents filed to the right matter as they arrive</li>
+        <li>Every matter's deadlines in one calendar</li></ul></div>
+      <p class="muted" style="margin-top:18px">Every document here is made up (about ${(Math.round(packageWords() / 500) * 500).toLocaleString("en-CA")} words, written to read like a real package). Nothing you type or open here leaves this page.</p>
+      <details class="ez-more"><summary>More</summary><p><button class="ez-small" data-ez="next">Check only the whole package for disagreements (${n})</button><button class="ez-small" data-ez="how">How Grace works, and how to check her</button><button class="ez-small" data-ez="blind">Test Grace blind</button><button class="ez-small" data-ez="own">Read one of your own documents, in this browser only</button>${SHAREABLE ? `<button class="ez-small" data-ez="share">Send this to a colleague</button>` : ""}</p></details>
       <p class="muted" id="ez-share-box"></p>
       <p class="muted" style="margin-top:28px;border-top:1px solid var(--line);padding-top:14px">Made by XIO AI Inc., Toronto. Grace is software, not a person.</p>`;
     ezWelcomed = true;

@@ -933,7 +933,7 @@ function renderUnit(unit) {
     ${deskMsg ? `<div class="ez-flash" role="status">${esc(deskMsg)}</div>` : ""}
     <h2>Unit ${esc(x.unit)} · ${esc(x.buyer)}</h2>
     <p class="muted">Buyer's lawyer: ${esc(x.buyerLaw)} · Lender: ${esc(x.lender)}</p>
-    ${x.checks.map((k) => `<div class="dk-check ${k.ok ? "ok" : "bad"}"><b>${k.ok ? "✓" : "✗"} ${esc(k.label)}</b><p>${esc(k.detail)}</p>${k.ok ? "" : k.quotes.map(deskQuote).join("")}</div>`).join("")}
+    ${[...x.checks.filter((k) => !k.ok), ...x.checks.filter((k) => k.ok)].map((k) => `<div class="dk-check ${k.ok ? "ok" : "bad"}"><b>${k.ok ? "✓" : "✗"} ${esc(k.label)}</b><p>${esc(k.detail)}</p>${k.ok ? "" : k.quotes.map(deskQuote).join("")}</div>`).join("")}
     ${mail.map((m) => `<div class="dk-mail"><b>Email from ${esc(m.from)}, ${esc(m.date)}</b><p>“${esc(m.askQuote)}”</p><small>Grace filed it here because it names ${esc(m.because.join(" and "))}.</small></div>`).join("")}
     ${draft.length ? `<div class="ez-say"><p><b>Corrected lines for a revised statement of adjustments</b> (worked out from the agreement; check before you send):</p><ul class="ez-list">${draft.map((d) => `<li>${esc(d)}</li>`).join("")}</ul></div>` : ""}
     ${call ? `<div class="ez-done">You chose: <b>${esc(UNIT_CALLS[call])}</b></div>` : ""}

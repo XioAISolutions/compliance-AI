@@ -3,6 +3,7 @@
 //   node eval.mjs --model qwen3.8:27b  the local model on this machine
 import { readFileSync } from "node:fs";
 import { loadPackage } from "./engine/load.mjs";
+import { fdClosings, fdConflicts, fdInbox, fdClosingDay, fdNorm } from "./engine/firmdesk.mjs";
 import { runCheck, appendAudit, verifyAudit, reportHash, canExport, verifyFact } from "./engine/engine.mjs";
 
 const args = process.argv.slice(2);
@@ -282,5 +283,23 @@ check(!verifyAudit(log).ok && verifyAudit(log).brokenAt === 2, "Changing an old 
   check(tr.findings.length === 1 && tr.findings[0].key === "residential_units", "Plain reader: the one real mismatch (240 vs 242 units) is the only finding");
 }
 
+// ---------- firm desk: closings, conflicts, mail (made up) ----------
+{
+  console.log("\nFirm desk");
+  for (const when of ["2027-01-01T12:00:00Z", "2027-01-29T12:00:00Z", "2027-01-30T12:00:00Z", "2027-02-15T12:00:00Z", "2027-05-31T12:00:00Z"]) {
+    const now = new Date(when), c = fdClosings(now), day = c.day;
+    const bad = Object.fromEntries(c.items.map((x) => [x.unit, x.checks.filter((k) => !k.ok).map((k) => k.key).join(",")]));
+    check(day.getUTCDay() >= 1 && day.getUTCDay() <= 5 && day >= new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())), `closing day is a weekday, not in the past (${when.slice(0, 10)} gives ${day.toISOString().slice(0, 10)})`);
+    check(c.needYou === 4 && bad["807"] === "price,balance" && bad["1510"] === "commitment" && bad["2201"] === "deposits,balance" && bad["302"] === "direction" && !bad["1204"] && !bad["911"], `the same 4 planted problems on ${when.slice(0, 10)}`, JSON.stringify(bad));
+    check(c.items.every((x) => x.allFound), "every closing quote is a whole line of its record");
+    const mail = fdInbox(now);
+    check(mail.length === 5 && mail.every((m) => m.askFound && m.because.length), "every email is filed with the words that filed it, and its ask is quoted");
+  }
+  const k = fdConflicts();
+  check(k.groups.length === 2 && k.groups[0].name === "Northgate Fictional Homes Inc." && k.groups[0].level === "high", "the current client is found first");
+  check(k.groups.some((g) => g.name === "Harbour View Retail Ltd." && g.match === "Harbourview Retail Inc." && !g.exact), "a differently spelled earlier opposing party is caught");
+  check(k.clear.length === 1 && k.clear[0].name === "Ridge Road Commercial Holdings Ltd.", "the landlord has no match");
+  check(fdNorm("Harbourview Retail Inc.") === fdNorm("Harbour View Retail Ltd.") && fdNorm("Birch Hill Inc.") !== fdNorm("Birch Hall Inc."), "name matching ignores spacing and Inc./Ltd., not other letters");
+}
 console.log(`\n${failures === 0 ? "ALL CHECKS PASSED" : `${failures} CHECK(S) FAILED`}`);
 process.exit(failures ? 1 : 0);

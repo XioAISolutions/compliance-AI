@@ -197,6 +197,14 @@
 .ez-rows>div,.ez-rows>button{display:flex;justify-content:space-between;gap:10px;padding:12px 16px;border:0;border-bottom:1px solid var(--line);background:none;width:100%;text-align:left;font:inherit;color:inherit}
 .ez-rows>:last-child{border-bottom:0}.ez-rows>button{cursor:pointer}
 .ez-rows small{display:block;color:#5b6474}.ez-rows .st{font-size:.82em;white-space:nowrap;color:#5b6474}.ez-rows .st.on{color:var(--accent);font-weight:700}
+.dk-check{background:#fff;border:1px solid var(--line);border-left:6px solid var(--ok);border-radius:12px;padding:12px 14px;margin:10px 0}
+.dk-check.bad{border-left-color:var(--high)}.dk-check>b{display:block}.dk-check p{margin:4px 0}.dk-check small{display:block}
+.dk-check .ez-small.on{background:var(--accent);color:#fff}.dk-lvl{font-weight:700;color:var(--high)}
+.dk-q{margin:8px 0 0;padding:10px 12px;border-left-width:5px}
+.dk-mail{background:#f3f6fb;border:1px solid #c9d3e3;border-radius:12px;padding:12px 14px;margin:10px 0}.dk-mail p{margin:6px 0}.dk-mail small{color:#5b6474}
+.dk-mail.big{background:#fff}.dk-mail .hc-top{display:flex;justify-content:space-between;gap:8px;font-size:.82em;color:#5b6474;margin-bottom:4px}.dk-mail>b{display:block}
+.dk-filed{background:#eef7f6;border-radius:8px;padding:8px 10px}
+.ez-rows .st.bad{color:var(--high);font-weight:700}
 .ez-soon{background:#f3f6fb;border:1px dashed #b8c2d3;border-radius:14px;padding:12px 16px}
 .ez-soon p{margin:0 0 6px;color:#4a5263}.ez-soon ul{margin:0;padding-left:18px;color:#4a5263}.ez-soon li{margin:4px 0}
 .ez-sum{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:.92em;margin:10px 0 4px}
@@ -865,6 +873,120 @@ function renderRecord() {
     ${r.sections.map((x) => `<p><b>${esc(x.h)}</b></p><ul class="ez-list">${x.p.map((y) => `<li>${esc(y)}</li>`).join("")}</ul>`).join("")}
     <div class="ez-act">${ok ? `<button class="ez-big ez-go" data-ez="dl-record">Download this record<small>Word document</small></button>` : lockedNote()}
     <button class="ez-big ez-alt" data-ez="record-back">Go back</button></div>`;
+}
+
+// ---------- the firm desk: closings, conflicts, mail ----------
+// All records are made up and computed in firmdesk.mjs. Grace quotes; the lawyer decides.
+let ezDesk = null, deskCalls = {}, deskMsg = "";
+const DESK_NOW = new Date();
+const deskClosings = () => fdClosings(DESK_NOW), deskMail = () => fdInbox(DESK_NOW), deskConflicts = () => fdConflicts();
+const DESK_DOC = { aps: "Agreement of purchase and sale", soa: "Statement of adjustments", com: "Mortgage commitment", file: "Closing file" };
+const UNIT_CALLS = { fix: "Fix it before closing", ask: "Ask the buyer's lawyer", note: "Note on file" };
+const CONFLICT_CALLS = { clear: "Clear to act", consent: "Act only with written consent", decline: "Decline the matter" };
+function deskOpen(view, extra = {}) {
+  ezOwn = null; ezSrc = null; ezCheck = false; ezRulesEdit = null; ezCompare = null; ezBlind = null; ezHow = false; ezRecord = false; ezDates = false;
+  ezDesk = { view, ...extra }; deskTop();
+  return renderEasy();
+}
+function deskQuote(q) {
+  return `<div class="ez-doc dk-q"><div class="dn">${esc(DESK_DOC[q.doc] || q.doc)}</div><div class="dq">“${esc(q.quote)}”</div>${q.ok ? `<div class="ez-src"><span>✓ Found word for word, line ${q.line}</span></div>` : `<div class="ez-src" style="color:var(--high)">✗ Not found word for word</div>`}</div>`;
+}
+function deskTop() { try { window.scrollTo(0, 0); } catch {} }
+function deskBack() { return `<button class="ez-big ez-alt" data-ez="desk-home">Back to your desk</button>`; }
+function renderDesk() {
+  const v = ezDesk.view;
+  if (v === "unit") return renderUnit(ezDesk.unit);
+  if (v === "conflict") return renderConflict();
+  if (v === "inbox") return renderInbox();
+  return renderClosings();
+}
+function renderClosings() {
+  const c = deskClosings(), decided = c.items.filter((x) => x.bad && deskCalls["unit:" + x.unit]).length;
+  return `<p class="ez-kicker">Lakeshore Commons · final closings</p>
+    <h2>${esc(fdDayText(c.day))}: ${c.items.length} closings, ${c.needYou} need you</h2>
+    <p class="lead">Grace checked each unit's statement of adjustments, deposits, lender commitment and closing file against its agreement of purchase and sale. Every figure is quoted from the file, word for word.</p>
+    ${deskMsg ? `<div class="ez-flash" role="status">${esc(deskMsg)}</div>` : ""}
+    <p class="muted">${decided} of ${c.needYou} decided.</p>
+    <div class="ez-rows dk-units">${c.items.map((x) => {
+      const call = deskCalls["unit:" + x.unit];
+      return `<button data-ez="desk-unit" data-unit="${esc(x.unit)}"><span><b>Unit ${esc(x.unit)} · ${esc(x.buyer)}</b><small>${x.bad ? esc(x.checks.filter((k) => !k.ok).map((k) => k.label.replace(/ (matches|match|is right|still open on closing day|received)( the .*)?$/, "")).join(", ")) : "All 5 checks pass"}</small></span><span class="st${x.bad && !call ? " bad" : " on"}">${call ? esc(UNIT_CALLS[call]) : x.bad ? (x.bad === 1 ? "1 problem" : `${x.bad} problems`) : "Ready"}</span></button>`;
+    }).join("")}</div>
+    <p class="muted">The 5 checks on every file: sale price, deposits credited, balance due, lender commitment still open on closing day, and the direction re funds.</p>
+    <div class="ez-act"><button class="ez-big ez-go" data-ez="desk-dl-closings">Download the closing list<small>Text file: each unit, what Grace found, and what you decided</small></button>${deskBack()}</div>`;
+}
+function unitDraft(x) {
+  const out = [];
+  const price = x.checks.find((k) => k.key === "price"), dep = x.checks.find((k) => k.key === "deposits"), bal = x.checks.find((k) => k.key === "balance");
+  const money = (n) => "$" + n.toLocaleString("en-CA", { minimumFractionDigits: Math.round(n * 100) % 100 ? 2 : 0, maximumFractionDigits: 2 });
+  if (!price.ok) out.push(`Sale price: ${money(x.price)}.`);
+  if (!dep.ok) { const paid = x.checks.find((k) => k.key === "deposits").quotes.slice(1).reduce((a, q) => a + Number(q.quote.match(/\$([\d,]+)/)[1].replace(/,/g, "")), 0); out.push(`Credit purchaser with deposits: ${money(paid)}.`); }
+  if (!bal.ok) { const m = bal.detail.match(/should be (\$[\d,.]+)/); if (m) out.push(`Balance due on closing: ${m[1].replace(/,$/, "")}`.replace(/\.?$/, ".")); }
+  return out;
+}
+function renderUnit(unit) {
+  const c = deskClosings(), i = c.items.findIndex((x) => x.unit === unit), x = c.items[i];
+  if (!x) { ezDesk = { view: "closings" }; return renderClosings(); }
+  const call = deskCalls["unit:" + x.unit], mail = deskMail().filter((m) => m.filed.unit === x.unit), draft = unitDraft(x);
+  const next = c.items.slice(i + 1).concat(c.items.slice(0, i)).find((y) => y.bad && !deskCalls["unit:" + y.unit]);
+  return `<p class="ez-kicker">Lakeshore Commons · closing ${esc(fdDayText(c.day))}</p>
+    ${deskMsg ? `<div class="ez-flash" role="status">${esc(deskMsg)}</div>` : ""}
+    <h2>Unit ${esc(x.unit)} · ${esc(x.buyer)}</h2>
+    <p class="muted">Buyer's lawyer: ${esc(x.buyerLaw)} · Lender: ${esc(x.lender)}</p>
+    ${x.checks.map((k) => `<div class="dk-check ${k.ok ? "ok" : "bad"}"><b>${k.ok ? "✓" : "✗"} ${esc(k.label)}</b><p>${esc(k.detail)}</p>${k.ok ? "" : k.quotes.map(deskQuote).join("")}</div>`).join("")}
+    ${mail.map((m) => `<div class="dk-mail"><b>Email from ${esc(m.from)}, ${esc(m.date)}</b><p>“${esc(m.askQuote)}”</p><small>Grace filed it here because it names ${esc(m.because.join(" and "))}.</small></div>`).join("")}
+    ${draft.length ? `<div class="ez-say"><p><b>Corrected lines for a revised statement of adjustments</b> (worked out from the agreement; check before you send):</p><ul class="ez-list">${draft.map((d) => `<li>${esc(d)}</li>`).join("")}</ul></div>` : ""}
+    ${call ? `<div class="ez-done">You chose: <b>${esc(UNIT_CALLS[call])}</b></div>` : ""}
+    <div class="ez-act">${x.bad ? `<p>What would you like to do?</p>${Object.entries(UNIT_CALLS).map(([k, t], j) => `<button class="ez-big ${j ? "ez-alt" : "ez-go"}" data-ez="desk-call" data-unit="${esc(x.unit)}" data-call="${k}">${esc(t)}</button>`).join("")}` : `<p>Nothing for you on this file. It's ready for closing.</p>`}
+    <button class="ez-small" data-ez="desk-closings">All closings</button><button class="ez-small" data-ez="desk-home">Back to your desk</button>${next && next.unit !== x.unit ? `<button class="ez-small" data-ez="desk-unit" data-unit="${esc(next.unit)}">Next file that needs you: Unit ${esc(next.unit)}</button>` : ""}</div>`;
+}
+function renderConflict() {
+  const k = deskConflicts(), mail = deskMail().find((m) => m.filed.kind === "conflict"), call = deskCalls.conflict;
+  const label = (g) => g.level === "high" ? "Current client of the firm" : g.exact ? "Was in an earlier matter" : "Possibly the same company, spelled differently";
+  return `<p class="ez-kicker">New matter · conflict search</p>
+    <h2>Can the firm act for ${esc(k.matter.client)}?</h2>
+    ${mail ? `<div class="dk-mail"><b>Email from ${esc(mail.from)}, ${esc(mail.date)}</b><p>“${esc(mail.body[0])}”</p><p>“${esc(mail.body[1])}”</p></div>` : ""}
+    <p class="lead">Grace searched the ${k.parties} parties in the new matter against everyone in the firm's ${k.searched} other matters, including names spelled differently.</p>
+    ${k.groups.map((g) => `<div class="dk-check bad"><b>${esc(g.name)}</b><small class="muted">${esc(g.role)}</small><p class="dk-lvl">${esc(label(g))}${g.exact ? "" : `: on file as “${esc(g.match)}”`}</p><ul class="ez-list">${g.matters.map((m) => `<li>${esc(m.why)} <span class="muted">${esc(m.matter.id)}</span></li>`).join("")}</ul>
+      ${g.exact ? "" : `<p>Is this the same company?<button class="ez-small${deskCalls["same:" + g.match] === "yes" ? " on" : ""}" data-ez="desk-same" data-name="${esc(g.match)}" data-v="yes">Same company</button><button class="ez-small${deskCalls["same:" + g.match] === "no" ? " on" : ""}" data-ez="desk-same" data-name="${esc(g.match)}" data-v="no">A different company</button></p>`}</div>`).join("")}
+    ${k.clear.map((p) => `<div class="dk-check ok"><b>✓ ${esc(p.name)}</b><small class="muted">${esc(p.role)}</small><p>No match in the firm's matters.</p></div>`).join("")}
+    <div class="ez-why"><b>Grace finds names, not conflicts</b>Whether any of this is a conflict, and whether consent would be enough, is the lawyer's call.</div>
+    ${call ? `<div class="ez-done">You chose: <b>${esc(CONFLICT_CALLS[call])}</b></div>` : ""}
+    <div class="ez-act"><p>Your decision on the new matter:</p>${Object.entries(CONFLICT_CALLS).map(([c, t]) => `<button class="ez-big ez-alt" data-ez="desk-conflict" data-call="${c}">${esc(t)}</button>`).join("")}
+    <button class="ez-big ez-go" data-ez="desk-dl-conflict">Download the search record<small>Text file for the matter: who was searched, what matched, and your decision</small></button>${deskBack()}</div>`;
+}
+function renderInbox() {
+  const mail = deskMail();
+  const open = (m) => m.filed.kind === "closing" ? `<button class="ez-small" data-ez="desk-unit" data-unit="${esc(m.filed.unit)}">Open Unit ${esc(m.filed.unit)}</button>` : m.filed.kind === "conflict" ? `<button class="ez-small" data-ez="desk-conflict-open">Open the conflict search</button>` : `<button class="ez-small" data-ez="start">Open the amendment review</button>`;
+  return `<p class="ez-kicker">Mail · filed by Grace</p>
+    <h2>${mail.length} new emails, each filed to its matter</h2>
+    <p class="lead">Grace files each email by the names and unit numbers it contains, shows you those words, and quotes what it asks.</p>
+    ${mail.map((m) => `<div class="dk-mail big"><span class="hc-top"><span>${esc(m.from)}</span><span>${esc(m.date)}</span></span><b>${esc(m.subject)}</b>
+      <p class="dk-filed">Filed to: <b>${esc(m.matter)}</b><br><small>Because it names ${esc(m.because.join(" and "))}</small></p>
+      <p>What it asks: “${esc(m.askQuote)}”</p>${open(m)}</div>`).join("")}
+    <p class="muted">In your firm's version Grace reads the firm's own mailbox. These emails are made up.</p>
+    <div class="ez-act">${deskBack()}</div>`;
+}
+function deskFile(name, text) {
+  const blob = new Blob([text], { type: "text/plain" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); try { a.click(); } catch {} a.remove();
+}
+function closingListText() {
+  const c = deskClosings(), L = [`Lakeshore Commons (made up): closing list for ${fdDayText(c.day)}`, `Prepared by Grace for the lawyer's review. Every figure is quoted from the file.`, ""];
+  for (const x of c.items) {
+    L.push(`Unit ${x.unit} · ${x.buyer} · buyer's lawyer ${x.buyerLaw} · lender ${x.lender}`);
+    for (const k of x.checks) L.push(`  ${k.ok ? "OK " : "NO "} ${k.label}: ${k.detail}${k.ok ? "" : k.quotes.map((q) => `\n        ${DESK_DOC[q.doc]}, line ${q.line}: "${q.quote}"`).join("")}`);
+    if (x.bad) L.push(`  Lawyer's decision: ${UNIT_CALLS[deskCalls["unit:" + x.unit]] || "not decided"}`);
+    L.push("");
+  }
+  return L.join("\n");
+}
+function conflictText() {
+  const k = deskConflicts(), L = [`Conflict search (made-up demonstration)`, `New matter: ${k.matter.name}`, `Proposed client: ${k.matter.client}`, `Searched ${k.parties} parties against ${k.searched} matters on ${new Date().toISOString().slice(0, 10)}.`, ""];
+  for (const g of k.groups) { L.push(`${g.name} (${g.role})${g.exact ? "" : ` matched "${g.match}", spelled differently. Lawyer says: ${({ yes: "same company", no: "a different company" })[deskCalls["same:" + g.match]] || "not confirmed"}`}`); for (const m of g.matters) L.push(`  ${m.matter.id}: ${m.why}`); }
+  for (const p of k.clear) L.push(`${p.name} (${p.role}): no match.`);
+  L.push("", `Grace finds name matches. Whether there is a conflict is the lawyer's call.`, `Lawyer's decision: ${CONFLICT_CALLS[deskCalls.conflict] || "not decided"}`);
+  return L.join("\n");
 }
 
 // ---------- exports ----------
@@ -1695,7 +1817,9 @@ function renderEasy() {
   if (listenClip && listenClip !== clipFor()) stopListen();
   if (easyIdx > n + 2) easyIdx = n + 2;
   let h = "";
-  if (ezTrick) {
+  if (ezDesk) {
+    h = renderDesk();
+  } else if (ezTrick) {
     h = renderTrick();
   } else if (ezSrc && docs.some((d) => d.id === ezSrc.docId)) {
     h = renderSource();
@@ -1722,28 +1846,39 @@ function renderEasy() {
     ezGuide = false;
     const kd = (() => { try { return keyDates(docs); } catch { return { items: [], warnings: [] }; } })(), d0 = kd.items[0];
     const cl = result.checklist || [], clBad = cl.filter((c) => c.status !== "met").length, nTerms = ((result.terms || {}).items || []).length;
+    const dc = (() => { try { return deskClosings(); } catch { return null; } })(), dm = (() => { try { return deskMail(); } catch { return []; } })(), dk = (() => { try { return deskConflicts(); } catch { return null; } })();
+    const mailOpen = (m) => m.filed.kind === "closing" ? `data-ez="desk-unit" data-unit="${esc(m.filed.unit)}"` : m.filed.kind === "conflict" ? `data-ez="desk-conflict-open"` : `data-ez="start"`;
     h = `<p class="ez-kicker">Grace · your firm's desk · demonstration</p>
       <h1>Good morning. Here's what needs a lawyer today.</h1>
-      <p class="lead">A made-up condo practice that acts for developers. Grace has read everything that came in overnight. Start with the first card.</p>
+      <p class="lead">A made-up condo practice that acts for developers${dc ? `, on ${esc(fdDayText(fdDemoDay(DESK_NOW)))}, two business days before month-end closings` : ""}. Grace has read the overnight mail and the closing files.</p>
       <p class="ez-hsec">Needs you today</p>
-      <button class="ez-card go" data-ez="start"><span class="hc-top"><span>Maple Ridge Towers · Northgate</span><span class="pill">Start here</span></span>
-        <b class="t">The amended disclosure statement arrived</b><span class="d">${amendN || ""} changes since the version buyers have. You mark each one material or not, then Grace checks all five documents again. Step 1 of 3.</span>
+      ${dc ? `<button class="ez-card go" data-ez="desk-closings"><span class="hc-top"><span>Lakeshore Commons · closings ${esc(fdDayText(dc.day).replace(/, \d{4}$/, ""))}</span><span class="pill">Start here</span></span>
+        <b class="t">${dc.items.length} closings on ${esc(fdDayText(dc.day).split(",")[0])}: ${dc.needYou} files need you</b><span class="d">Each statement of adjustments, deposit, lender commitment and closing file checked against its agreement. Problems are quoted from the file.</span>
+        <span class="cta">Open the closing files</span></button>` : ""}
+      ${dk ? `<button class="ez-card" data-ez="desk-conflict-open"><span class="hc-top"><span>New matter · conflict search</span><span class="pill warn">${dk.groups.length} names to review</span></span>
+        <b class="t">${esc(dk.matter.client)} asks if the firm can act</b><span class="d">Searched against the firm's other matters, including a name spelled differently.</span><span class="cta">See the search</span></button>` : ""}
+      <button class="ez-card" data-ez="start"><span class="hc-top"><span>Maple Ridge Towers · Northgate</span><span class="pill warn">Review</span></span>
+        <b class="t">The amended disclosure statement arrived</b><span class="d">${amendN || ""} changes since the version buyers have. You mark each one material or not, then Grace checks all five documents again.</span>
         <span class="cta">Start the review, about 5 minutes</span></button>
-      ${d0 ? `<button class="ez-card" data-ez="dates"><span class="hc-top"><span>Maple Ridge Towers · key dates</span>${kd.warnings.length ? `<span class="pill warn">${kd.warnings.length === 1 ? "1 date disagrees" : `${kd.warnings.length} dates disagree`}</span>` : ""}</span>
-        <b class="t">${esc(d0.label)}: ${esc(displayValue("date", d0.date))}</b><span class="d">Counted from the package's own dates. ${kd.items.length} dates in all.</span><span class="cta">See the dates</span></button>` : ""}
-      ${cl.length ? `<button class="ez-card" data-ez="rules"><span class="hc-top"><span>Maple Ridge Towers · your firm's rules</span></span>
-        <b class="t">${clBad ? `${clBad} of ${cl.length} checklist rules not met` : `All ${cl.length} checklist rules met`}</b><span class="d">Plus ${nTerms} drafting slips in defined terms and schedules.</span><span class="cta">See the checklist</span></button>` : ""}
+      ${dm.length ? `<p class="ez-hsec">Overnight mail, filed by Grace</p>
+      <div class="ez-rows dk-inbox">${dm.map((m) => `<button ${mailOpen(m)}><span><b>${esc(m.subject)}</b><small>${esc(m.from)} · filed to ${esc(m.matter)}</small></span></button>`).join("")}</div>
+      <p><button class="ez-small" data-ez="desk-inbox">See what each email asks</button></p>` : ""}
+      <p class="ez-hsec">Also on Maple Ridge Towers</p>
+      <div class="ez-rows">
+        ${d0 ? `<button data-ez="dates"><span><b>${esc(d0.label)}: ${esc(displayValue("date", d0.date))}</b><small>${kd.items.length} key dates${kd.warnings.length ? `, ${kd.warnings.length === 1 ? "1 disagrees" : `${kd.warnings.length} disagree`}` : ""}</small></span><span class="st${kd.warnings.length ? " bad" : ""}">Dates</span></button>` : ""}
+        ${cl.length ? `<button data-ez="rules"><span><b>${clBad ? `${clBad} of ${cl.length} checklist rules not met` : `All ${cl.length} checklist rules met`}</b><small>Plus ${nTerms} drafting slips in defined terms and schedules</small></span><span class="st">Checklist</span></button>` : ""}
+      </div>
       <p class="ez-hsec">Matters</p>
       <div class="ez-rows">
-        <button data-ez="start"><span><b>Maple Ridge Towers</b><small>Northgate Fictional Homes Inc. · amended disclosure statement</small></span><span class="st on">In review</span></button>
-        <div><span><b>Lakeshore Commons</b><small>Same developer · 2025 · Grace compares its wording</small></span><span class="st">Closed</span></div>
+        <div><span><b>Lakeshore Commons: final closings</b><small>Northgate Fictional Homes Inc. · ${dc ? dc.items.length : 6} units</small></span><span class="st on">Closing</span></div>
+        <div><span><b>Maple Ridge Towers</b><small>Northgate Fictional Homes Inc. · amended disclosure statement</small></span><span class="st on">In review</span></div>
+        <div><span><b>Lakeshore Commons: loading dock dispute</b><small>Same developer · 2025</small></span><span class="st">Closed</span></div>
         <div><span><b>Birch Hill Residences</b><small>Same developer · 2023 · Grace compares its wording</small></span><span class="st">Closed</span></div>
       </div>
       <p class="ez-hsec">What your firm's version can add</p>
       <div class="ez-soon"><p>Not in this demo. Tell us which you'd want first:</p><ul>
-        <li>Per-unit closings: each statement of adjustments checked against its agreement</li>
-        <li>Lender files: the commitment letter checked against the charge and security</li>
-        <li>New documents filed to the right matter as they arrive</li>
+        <li>Your real mailbox and matter list, connected with the firm's permission</li>
+        <li>Lender files: the commitment checked against the charge and the security</li>
         <li>Every matter's deadlines in one calendar</li></ul></div>
       <p class="muted" style="margin-top:18px">Every document here is made up (about ${(Math.round(packageWords() / 500) * 500).toLocaleString("en-CA")} words, written to read like a real package). Nothing you type or open here leaves this page.</p>
       <details class="ez-more"><summary>More</summary><p><button class="ez-small" data-ez="next">Check only the whole package for disagreements (${n})</button><button class="ez-small" data-ez="how">How Grace works, and how to check her</button><button class="ez-small" data-ez="blind">Test Grace blind</button><button class="ez-small" data-ez="own">Read one of your own documents, in this browser only</button>${SHAREABLE ? `<button class="ez-small" data-ez="share">Send this to a colleague</button>` : ""}</p></details>
@@ -1896,6 +2031,26 @@ $("easy").addEventListener("click", (e) => {
   if (j) { e.preventDefault(); const t = $(j.dataset.jump); if (t && t.scrollIntoView) t.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
   const b = e.target.closest("button[data-ez]"); if (!b) return;
   const a = b.dataset.ez, n = result.findings.length;
+  if (a.startsWith("desk-")) {
+    if (a === "desk-closings") return deskOpen("closings");
+    if (a === "desk-inbox") return deskOpen("inbox");
+    if (a === "desk-conflict-open") return deskOpen("conflict");
+    if (a === "desk-unit") return deskOpen("unit", { unit: b.dataset.unit });
+    if (a === "desk-home") { ezDesk = null; easyIdx = -1; return renderEasy(); }
+    if (a === "desk-call") {
+      deskCalls["unit:" + b.dataset.unit] = b.dataset.call;
+      log_("closing.decided", { reason: `Unit ${b.dataset.unit}: ${UNIT_CALLS[b.dataset.call]}` });
+      const c = deskClosings(), left = c.items.filter((y) => y.bad && !deskCalls["unit:" + y.unit]);
+      deskMsg = `Unit ${b.dataset.unit}: ${UNIT_CALLS[b.dataset.call]}. ${left.length ? `${left.length} more ${left.length === 1 ? "file needs" : "files need"} you.` : "Every file that needed you is decided."}`;
+      ezDesk = left.length ? { view: "unit", unit: left[0].unit } : { view: "closings" };
+      deskTop(); renderEasy(); deskMsg = ""; return;
+    }
+    if (a === "desk-same") { deskCalls["same:" + b.dataset.name] = b.dataset.v; return renderEasy(); }
+    if (a === "desk-conflict") { deskCalls.conflict = b.dataset.call; log_("conflict.decided", { reason: CONFLICT_CALLS[b.dataset.call] }); return renderEasy(); }
+    if (a === "desk-dl-closings") { deskFile("Closing list - Lakeshore Commons - Grace.txt", closingListText()); log_("export.downloaded", { reason: "Closing list" }); return; }
+    if (a === "desk-dl-conflict") { deskFile("Conflict search - Grace.txt", conflictText()); log_("export.downloaded", { reason: "Conflict search record" }); return; }
+  }
+  if (ezDesk && a !== "src") ezDesk = null;
   if (a === "listen") { toggleListen(); return; }
   if (a === "read") { readOn = !readOn; if (readOn) { renderEasy(); } else { stopReading(); renderEasy(); } return; }
   if (a === "trick") { ezBlind = null; trickRestore(); ezTrick = { target: ezTrickTarget(), from: easyIdx }; if (!ezTrick.target) { ezTrick = null; return; } return renderEasy(); }

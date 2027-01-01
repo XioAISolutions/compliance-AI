@@ -217,7 +217,13 @@
 .gc-edit{border:1px solid #c9d3e3;border-radius:10px;padding:8px 10px;margin:8px 0;background:#f8fafd}.gc-edit small{display:block;color:#4a5263;margin-bottom:4px}
 .gc-done{color:var(--ok);font-weight:700;margin:6px 0 0}
 .gc-draft{border:1px dashed #b8c2d3;border-radius:10px;padding:8px 10px;margin:8px 0}.gc-draft small{color:#4a5263}.gc-dtext{white-space:pre-wrap;margin:6px 0}
-.gc-note{font-size:.85em;color:#8a5a00}.gc-acts{margin:4px 0 0}
+.gc-note{font-size:.85em;color:#8a5a00}
+.gc-code{background:#fff6e0;border-left:4px solid #c98a00;border-radius:6px;padding:6px 9px;font-size:.9em;color:#5c3d00}
+.gc-secs{font-variant-numeric:tabular-nums;color:#7d8aa3}
+.gc-mic{flex:none;border:2px solid var(--accent);background:#fff;color:var(--accent);border-radius:12px;padding:12px 14px;font:inherit;font-weight:700;cursor:pointer}
+.gc-mic.rec{background:#b42318;border-color:#b42318;color:#fff}
+.gc-mic:disabled{opacity:.5}
+.gc-chips{scrollbar-width:none}.gc-chips::-webkit-scrollbar{display:none}.gc-acts{margin:4px 0 0}
 .gc-chips{display:flex;gap:8px;overflow-x:auto;padding:6px 14px}.gc-chips button{flex:none;border:1px solid var(--accent);color:var(--accent);background:#fff;border-radius:999px;padding:7px 12px;font:inherit;font-size:.9em;cursor:pointer}
 .gc-form{display:flex;gap:8px;padding:8px 14px 4px;align-items:flex-end}.gc-form textarea{flex:1;min-width:0;font:inherit;font-size:16px;border:1px solid #9aa4b5;border-radius:12px;padding:10px;resize:none}.gc-form .ez-big{width:auto;margin:0;padding:12px 18px}
 .gc-speech{padding:0 14px 4px;font-size:.83em;color:#5b6474}.gc-speech button{margin:0 8px 0 0}.gc-speech p{margin:2px 0}
@@ -386,10 +392,10 @@
   <div class="gc-top"><b>Grace</b><span>AI assistant · made-up files · you decide</span><button class="ez-small" id="gchat-close">Close</button></div>
   <div class="gc-log" id="gchat-log" aria-live="polite"></div>
   <div class="gc-chips" id="gchat-chips"></div>
-  <form class="gc-form" id="gchat-form"><textarea id="gchat-in" rows="2" maxlength="1200" aria-label="Message Grace" placeholder="Ask a question or tell Grace what to change"></textarea><button class="ez-big ez-go" id="gchat-send" type="submit">Send</button></form>
+  <form class="gc-form" id="gchat-form"><textarea id="gchat-in" rows="2" maxlength="1200" aria-label="Message Grace" placeholder="Ask a question or tell Grace what to change"></textarea><button class="gc-mic" id="gchat-mic" type="button" aria-describedby="gchat-mic-note" hidden>Speak</button><button class="ez-big ez-go" id="gchat-send" type="submit">Send</button></form>
   <div class="gc-speech" id="gchat-speech" hidden>
-    <button class="ez-small" id="gchat-mic" type="button" aria-describedby="gchat-mic-note">Dictate</button><span id="gchat-mic-status" role="status"></span>
-    <p id="gchat-mic-note">Up to 12 seconds in English. XIO transcribes the clip. Review the text before sending.</p>
+    <span id="gchat-mic-status" role="status"></span>
+    <p id="gchat-mic-note">Tap Speak, talk for up to 12 seconds in English, then check the words before you send.</p>
   </div>
   <p class="gc-fine" id="gchat-privacy"></p>
 </div>
@@ -1042,7 +1048,7 @@ function conflictText() {
 // hosted service and on to the AI model. Every quote and every proposed change comes back checked by
 // separate code; a change is applied only when the lawyer presses Apply.
 const CHAT = __CHAT__;
-var deskOverrides = {}; let chatLog = [], chatBusy = false, chatOpen = false;
+var deskOverrides = {}; let chatLog = [], chatBusy = false, chatOpen = false, chatWarm = false;
 let dictation = null;
 function chatDocTitle(id) {
   if (String(id).startsWith("lc-") || String(id).startsWith("mail-") || id === "firm-matters" || id === "new-matter") { const d = fdDeskDocs(DESK_NOW, deskOverrides).find((x) => x.id === id); return d ? d.title : id; }
@@ -1089,7 +1095,7 @@ function renderChat() {
   const hello = `<div class="gc-g"><p>I've read the closing files, the overnight mail, the firm's matters and the Maple Ridge package. Tell me what you need, or ask me to change a document. I'll show you the change before anything is applied.</p>${scope}</div>`;
   log.innerHTML = hello + chatLog.map((m, i) => {
     const q = `<div class="gc-me">${esc(m.q)}</div>`;
-    if (m.pending) return q + `<div class="gc-g gc-wait"><p>${FIXTURE_ONLY ? "Starting the model and reading the sample files…" : "Grace is reading the files…"}</p></div>`;
+    if (m.pending) return q + `<div class="gc-g gc-wait"><p>${chatWarm ? "Grace is reading the files" : "Grace is starting up and reading the files. The first answer takes longer"}… <span class="gc-secs" data-since="${m.since}">${Math.round((Date.now() - m.since) / 1000)} s</span></p></div>`;
     if (m.error) return q + `<div class="gc-g"><p>I couldn't answer just now: ${esc(m.error)}</p></div>`;
     const a = m.a;
     const cites = a.cites.length ? `<div class="gc-cites">${a.cites.map((c) => `<div class="gc-cite"><small>${esc(chatDocTitle(c.doc_id))}, line ${c.line} · <b>✓ found word for word</b></small>“${esc(c.quote)}”</div>`).join("")}</div>` : "";
@@ -1102,7 +1108,8 @@ function renderChat() {
     const draft = a.draft ? `<div class="gc-draft"><small>Draft for you to check (not sent)</small><div class="gc-dtext">${esc(a.draft)}</div><button class="ez-small" data-chat="copy" data-i="${i}">Copy the draft</button></div>` : "";
     const open = a.open ? `<button class="ez-small" data-chat="open" data-go="${esc(a.open)}">${esc(OPEN_LABEL(a.open))}</button>` : "";
     const listen = VOICE ? `<button class="ez-small" data-chat="listen" data-i="${i}">Listen</button>` : "";
-    return q + `<div class="gc-g"><p>${esc(a.answer)}</p>${cites}${edits}${applyAll}${draft}${gone}<p class="gc-acts">${open}${listen}</p></div>`;
+    const notes = (a.notes || []).map((n) => `<p class="gc-code">${esc(n)}</p>`).join("");
+    return q + `<div class="gc-g"><p>${esc(a.answer)}</p>${notes}${cites}${edits}${applyAll}${draft}${gone}<p class="gc-acts">${open}${listen}</p></div>`;
   }).join("");
   $("gchat-chips").innerHTML = chatBusy ? "" : chatChips().map((c) => `<button data-chat="chip">${esc(c)}</button>`).join("");
   $("gchat-send").disabled = chatBusy || Boolean(dictation);
@@ -1113,7 +1120,8 @@ async function chatSend(text) {
   const q = String(text || "").trim().slice(0, 1200);
   if (!q || chatBusy || dictation) return;
   const fixtureVersion = FIXTURE_ONLY ? mapleFixtureVersion() : null;
-  const entry = { q, pending: true, mapleSnapshot: fixtureVersion ? docs : null };
+  const entry = { q, pending: true, since: Date.now(), mapleSnapshot: fixtureVersion ? docs : null };
+  const tick = setInterval(() => { const el = document.querySelector(".gc-secs"); if (!entry.pending || !el) return clearInterval(tick); el.textContent = `${Math.round((Date.now() - entry.since) / 1000)} s`; }, 1000);
   chatLog.push(entry); chatBusy = true; $("gchat-in").value = ""; renderChat();
   try {
     const history = chatLog.filter((m) => m.a).slice(-8).map((m) => ({ q: m.q, a: m.a.answer }));
@@ -1122,7 +1130,8 @@ async function chatSend(text) {
       question: q, now: DESK_NOW.toISOString(), overrides: deskOverrides, ...context,
       screen: chatScreen(), state: chatState(), history,
     });
-    entry.a = { answer: String(body.answer || ""), cites: body.cites || [], dropped: body.dropped || [], edits: body.edits || [], editsDropped: body.editsDropped || [], draft: body.draft || "", open: body.open || "" };
+    entry.a = { answer: String(body.answer || ""), cites: body.cites || [], dropped: body.dropped || [], edits: body.edits || [], editsDropped: body.editsDropped || [], draft: body.draft || "", open: body.open || "", notes: Array.isArray(body.notes) ? body.notes.slice(0, 5) : [] };
+    chatWarm = true;
     entry.applied = {};
     log_("grace.chat", { reason: `${q.slice(0, 80)} (${entry.a.cites.length} quotes checked, ${entry.a.edits.length} changes proposed)` });
   } catch (e) { entry.error = e.message || String(e); }
@@ -1130,7 +1139,8 @@ async function chatSend(text) {
   if (entry.a && VOICE && voiceOn) speak({ text: entry.a.answer });
 }
 function setDictationStatus(message) {
-  $("gchat-mic").textContent = dictation?.phase === "recording" ? "Stop recording" : "Dictate";
+  $("gchat-mic").textContent = dictation?.phase === "recording" ? "Stop" : "Speak";
+  $("gchat-mic").classList.toggle("rec", dictation?.phase === "recording");
   $("gchat-mic-status").textContent = message;
   renderChat();
 }
@@ -1273,7 +1283,7 @@ function chatNavigate(o) {
 if (CHAT) {
   $("gchat-privacy").textContent = FIXTURE_ONLY ? FIXTURE_DISCLOSURE : "Your messages, recent chat and review context go to the AI model. Use the sample files for chat.";
   if (SPEECH && navigator.mediaDevices?.getUserMedia && window.MediaRecorder && window.AudioContext && window.OfflineAudioContext) {
-    $("gchat-speech").hidden = false;
+    $("gchat-speech").hidden = false; $("gchat-mic").hidden = false;
     $("gchat-mic").onclick = toggleDictation;
   }
   $("chat-btn").hidden = false;

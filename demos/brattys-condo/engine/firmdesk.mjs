@@ -209,6 +209,21 @@ export function fdDeskDocs(now = new Date(), overrides = {}) {
   const c = fdClosings(now, overrides), out = [];
   for (const x of c.items) for (const k of ["aps", "soa", "com", "file"]) out.push({ id: `lc-${x.unit}-${k}`, title: `Lakeshore Commons Unit ${x.unit} ${FD_DOC_TITLES[k]}`, text: x.records[k] });
   for (const m of fdInbox(now)) out.push({ id: `mail-${m.id}`, title: `Email: ${m.subject}`, text: [`From: ${m.from}`, `Date: ${m.date}`, `Subject: ${m.subject}`, ...m.body].join("\n") });
+  // Facts computed by code, so the model never has to work them out, and can quote them.
+  const k = fdConflicts();
+  out.unshift({ id: "desk-checks", title: "Checks computed by code", text: [
+    "# Checks computed by code from the files on this desk",
+    `Today in this demo is ${fdDayText(fdDemoDay(now))}.`,
+    `The Lakeshore Commons closings are on ${fdDayText(c.day)}.`,
+    ...c.items.map((x) => x.bad
+      ? `Unit ${x.unit} (${x.buyer}): ${x.bad} ${x.bad === 1 ? "check fails" : "checks fail"}. ${x.checks.filter((q) => !q.ok).map((q) => `${q.label}: no. ${q.detail}`).join(" ")}`
+      : `Unit ${x.unit} (${x.buyer}): all 5 checks pass.`),
+    ...k.groups.map((g) => g.exact
+      ? `Conflict search: ${g.name} appears in ${g.matters.length} of the firm's matters (${g.matters.map((m) => m.matter.id).join(", ")}).`
+      : `Conflict search: the proposed client ${g.name} is spelled differently from ${g.match} in ${g.matters.map((m) => m.matter.id).join(", ")}. Nobody has confirmed whether they are the same company.`),
+    ...k.clear.map((p) => `Conflict search: ${p.name} has no match in the firm's matters.`),
+    "Conflict search: nobody has decided whether the firm has a conflict or can act. That is the lawyer's decision.",
+  ].join("\n") });
   out.push({ id: "firm-matters", title: "The firm's matters and parties", text: ["# The firm's matters (conflict index)", ...FD_MATTERS.map((m) => `${m.id} | ${m.name} | client ${m.client} | ${m.status} | parties: ${m.parties.map(([n, r]) => `${n} (${r})`).join("; ")}`)].join("\n") });
   out.push({ id: "new-matter", title: "New matter intake", text: ["# New matter intake", `Matter: ${FD_NEW_MATTER.name}`, `Proposed client: ${FD_NEW_MATTER.client}`, ...FD_NEW_MATTER.parties.map(([n, r]) => `Party: ${n} (${r})`)].join("\n") });
   return out;

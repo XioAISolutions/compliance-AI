@@ -205,6 +205,7 @@
 .dk-mail.big{background:#fff}.dk-mail .hc-top{display:flex;justify-content:space-between;gap:8px;font-size:.82em;color:#5b6474;margin-bottom:4px}.dk-mail>b{display:block}
 .dk-filed{background:#eef7f6;border-radius:8px;padding:8px 10px}
 .ez-rows .st.bad{color:var(--high);font-weight:700}
+.ez-act.dk-act{position:static;background:none;padding-top:8px}
 .ez-soon{background:#f3f6fb;border:1px dashed #b8c2d3;border-radius:14px;padding:12px 16px}
 .ez-soon p{margin:0 0 6px;color:#4a5263}.ez-soon ul{margin:0;padding-left:18px;color:#4a5263}.ez-soon li{margin:4px 0}
 .ez-sum{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:.92em;margin:10px 0 4px}
@@ -912,7 +913,7 @@ function renderClosings() {
       return `<button data-ez="desk-unit" data-unit="${esc(x.unit)}"><span><b>Unit ${esc(x.unit)} · ${esc(x.buyer)}</b><small>${x.bad ? esc(x.checks.filter((k) => !k.ok).map((k) => k.label.replace(/ (matches|match|is right|still open on closing day|received)( the .*)?$/, "")).join(", ")) : "All 5 checks pass"}</small></span><span class="st${x.bad && !call ? " bad" : " on"}">${call ? esc(UNIT_CALLS[call]) : x.bad ? (x.bad === 1 ? "1 problem" : `${x.bad} problems`) : "Ready"}</span></button>`;
     }).join("")}</div>
     <p class="muted">The 5 checks on every file: sale price, deposits credited, balance due, lender commitment still open on closing day, and the direction re funds.</p>
-    <div class="ez-act"><button class="ez-big ez-go" data-ez="desk-dl-closings">Download the closing list<small>Text file: each unit, what Grace found, and what you decided</small></button>${deskBack()}</div>`;
+    <div class="ez-act dk-act"><button class="ez-big ez-go" data-ez="desk-dl-closings">Download the closing list<small>Text file: each unit, what Grace found, and what you decided</small></button>${deskBack()}</div>`;
 }
 function unitDraft(x) {
   const out = [];
@@ -936,7 +937,7 @@ function renderUnit(unit) {
     ${mail.map((m) => `<div class="dk-mail"><b>Email from ${esc(m.from)}, ${esc(m.date)}</b><p>“${esc(m.askQuote)}”</p><small>Grace filed it here because it names ${esc(m.because.join(" and "))}.</small></div>`).join("")}
     ${draft.length ? `<div class="ez-say"><p><b>Corrected lines for a revised statement of adjustments</b> (worked out from the agreement; check before you send):</p><ul class="ez-list">${draft.map((d) => `<li>${esc(d)}</li>`).join("")}</ul></div>` : ""}
     ${call ? `<div class="ez-done">You chose: <b>${esc(UNIT_CALLS[call])}</b></div>` : ""}
-    <div class="ez-act">${x.bad ? `<p>What would you like to do?</p>${Object.entries(UNIT_CALLS).map(([k, t], j) => `<button class="ez-big ${j ? "ez-alt" : "ez-go"}" data-ez="desk-call" data-unit="${esc(x.unit)}" data-call="${k}">${esc(t)}</button>`).join("")}` : `<p>Nothing for you on this file. It's ready for closing.</p>`}
+    <div class="ez-act dk-act">${x.bad ? `<p>What would you like to do?</p>${Object.entries(UNIT_CALLS).map(([k, t], j) => `<button class="ez-big ${j ? "ez-alt" : "ez-go"}" data-ez="desk-call" data-unit="${esc(x.unit)}" data-call="${k}">${esc(t)}</button>`).join("")}` : `<p>Nothing for you on this file. It's ready for closing.</p>`}
     <button class="ez-small" data-ez="desk-closings">All closings</button><button class="ez-small" data-ez="desk-home">Back to your desk</button>${next && next.unit !== x.unit ? `<button class="ez-small" data-ez="desk-unit" data-unit="${esc(next.unit)}">Next file that needs you: Unit ${esc(next.unit)}</button>` : ""}</div>`;
 }
 function renderConflict() {
@@ -951,7 +952,7 @@ function renderConflict() {
     ${k.clear.map((p) => `<div class="dk-check ok"><b>✓ ${esc(p.name)}</b><small class="muted">${esc(p.role)}</small><p>No match in the firm's matters.</p></div>`).join("")}
     <div class="ez-why"><b>Grace finds names, not conflicts</b>Whether any of this is a conflict, and whether consent would be enough, is the lawyer's call.</div>
     ${call ? `<div class="ez-done">You chose: <b>${esc(CONFLICT_CALLS[call])}</b></div>` : ""}
-    <div class="ez-act"><p>Your decision on the new matter:</p>${Object.entries(CONFLICT_CALLS).map(([c, t]) => `<button class="ez-big ez-alt" data-ez="desk-conflict" data-call="${c}">${esc(t)}</button>`).join("")}
+    <div class="ez-act dk-act"><p>Your decision on the new matter:</p>${Object.entries(CONFLICT_CALLS).map(([c, t]) => `<button class="ez-big ez-alt" data-ez="desk-conflict" data-call="${c}">${esc(t)}</button>`).join("")}
     <button class="ez-big ez-go" data-ez="desk-dl-conflict">Download the search record<small>Text file for the matter: who was searched, what matched, and your decision</small></button>${deskBack()}</div>`;
 }
 function renderInbox() {
@@ -964,7 +965,7 @@ function renderInbox() {
       <p class="dk-filed">Filed to: <b>${esc(m.matter)}</b><br><small>Because it names ${esc(m.because.join(" and "))}</small></p>
       <p>What it asks: “${esc(m.askQuote)}”</p>${open(m)}</div>`).join("")}
     <p class="muted">In your firm's version Grace reads the firm's own mailbox. These emails are made up.</p>
-    <div class="ez-act">${deskBack()}</div>`;
+    <div class="ez-act dk-act">${deskBack()}</div>`;
 }
 function deskFile(name, text) {
   const blob = new Blob([text], { type: "text/plain" });

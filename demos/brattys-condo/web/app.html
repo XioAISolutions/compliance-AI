@@ -1086,6 +1086,7 @@ function chatClose() {
   cancelDictation();
   chatOpen = false; $("gchat").hidden = true; document.body.classList.remove("chatting"); renderEasy();
 }
+const CHECK_SHORT = { price: "the sale price", deposits: "the deposits credited", balance: "the balance due", commitment: "the lender commitment", direction: "the direction re funds" };
 const OPEN_LABEL = (o) => o === "closings" ? "Open the closing files" : o === "conflict" ? "Open the conflict search" : o === "inbox" ? "Open the mail" : o === "review" ? "Open the amendment review" : o === "home" ? "Back to your desk" : o.startsWith("unit:") ? `Open Unit ${o.slice(5)}` : "";
 function redlineLine(a, b) { return redline(wordDiff(a, b)); }
 function renderChat() {
@@ -1253,7 +1254,7 @@ function chatApply(i, j) {
     if (next == null) { m.applied[j] = "Not applied: that line has changed since Grace proposed this."; return renderChat(); }
     deskOverrides[e.doc_id] = next;
     const y = deskClosings().items.find((z) => z.unit === unit);
-    msg = `Applied. I checked Unit ${unit} again: ${y.bad ? `${y.bad} ${y.bad === 1 ? "check still fails" : "checks still fail"} (${y.checks.filter((k) => !k.ok).map((k) => k.label.toLowerCase()).join("; ")}).` : "all 5 checks pass now."}`;
+    msg = `Applied. I checked Unit ${unit} again: ${y.bad ? `${y.bad === 1 ? "one problem is left" : `${y.bad} problems are left`}: ${y.checks.filter((k) => !k.ok).map((k) => CHECK_SHORT[k.key] || k.key).join(", ")}.` : "all 5 checks pass now."}`;
   } else if (docs.some((d) => d.id === e.doc_id)) {
     const d = docs.find((z) => z.id === e.doc_id), next = swap(d.text);
     if (FIXTURE_ONLY && (imported[d.id] || m.mapleSnapshot?.find((z) => z.id === d.id)?.text !== d.text)) {

@@ -182,13 +182,13 @@
 .ez-plan li{counter-increment:pl;position:relative;padding:8px 0 8px 44px;border-bottom:1px solid var(--line)}
 .ez-plan li:before{content:counter(pl);position:absolute;left:0;top:7px;width:30px;height:30px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center}
 .ez-plan li small{display:block;color:#5b6474}
-.ez-sec{font-size:.8em;letter-spacing:.05em;text-transform:uppercase;color:#4a5263;margin:22px 0 8px;font-weight:700}
+.ez-hsec{font-size:.8em;letter-spacing:.05em;text-transform:uppercase;color:#4a5263;margin:22px 0 8px;font-weight:700}
 .ez-card{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:10px 0;font:inherit;color:inherit;cursor:pointer}
 .ez-card:active{transform:scale(.99)}
 .ez-card.go{border:2px solid var(--accent);box-shadow:0 2px 10px rgba(10,116,112,.12)}
-.ez-card .top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.82em;color:#5b6474;margin-bottom:4px}
-.ez-card .top .pill{background:var(--accent);color:#fff;border-radius:20px;padding:2px 10px;font-weight:700;white-space:nowrap}
-.ez-card .top .pill.warn{background:#fff1d6;color:#8a5a00}
+.ez-card .hc-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.82em;color:#5b6474;margin-bottom:4px}
+.ez-card .hc-top .pill{background:var(--accent);color:#fff;border-radius:20px;padding:2px 10px;font-weight:700;white-space:nowrap}
+.ez-card .hc-top .pill.warn{background:#fff1d6;color:#8a5a00}
 .ez-card b.t{display:block;font-size:1.08em;margin-bottom:2px}
 .ez-card .d{display:block;color:#3b4352;font-size:.95em}
 .ez-card .cta{display:block;margin-top:10px;color:var(--accent);font-weight:700}
@@ -1724,21 +1724,21 @@ function renderEasy() {
     h = `<p class="ez-kicker">Grace · your firm's desk · demonstration</p>
       <h1>Good morning. Here's what needs a lawyer today.</h1>
       <p class="lead">A made-up condo practice that acts for developers. Grace has read everything that came in overnight. Start with the first card.</p>
-      <p class="ez-sec">Needs you today</p>
-      <button class="ez-card go" data-ez="start"><span class="top"><span>Maple Ridge Towers · Northgate</span><span class="pill">Start here</span></span>
+      <p class="ez-hsec">Needs you today</p>
+      <button class="ez-card go" data-ez="start"><span class="hc-top"><span>Maple Ridge Towers · Northgate</span><span class="pill">Start here</span></span>
         <b class="t">The amended disclosure statement arrived</b><span class="d">${amendN || ""} changes since the version buyers have. You mark each one material or not, then Grace checks all five documents again. Step 1 of 3.</span>
         <span class="cta">Start the review, about 5 minutes</span></button>
-      ${d0 ? `<button class="ez-card" data-ez="dates"><span class="top"><span>Maple Ridge Towers · key dates</span>${kd.warnings.length ? `<span class="pill warn">${kd.warnings.length === 1 ? "1 date disagrees" : `${kd.warnings.length} dates disagree`}</span>` : ""}</span>
+      ${d0 ? `<button class="ez-card" data-ez="dates"><span class="hc-top"><span>Maple Ridge Towers · key dates</span>${kd.warnings.length ? `<span class="pill warn">${kd.warnings.length === 1 ? "1 date disagrees" : `${kd.warnings.length} dates disagree`}</span>` : ""}</span>
         <b class="t">${esc(d0.label)}: ${esc(displayValue("date", d0.date))}</b><span class="d">Counted from the package's own dates. ${kd.items.length} dates in all.</span><span class="cta">See the dates</span></button>` : ""}
-      ${cl.length ? `<button class="ez-card" data-ez="rules"><span class="top"><span>Maple Ridge Towers · your firm's rules</span></span>
+      ${cl.length ? `<button class="ez-card" data-ez="rules"><span class="hc-top"><span>Maple Ridge Towers · your firm's rules</span></span>
         <b class="t">${clBad ? `${clBad} of ${cl.length} checklist rules not met` : `All ${cl.length} checklist rules met`}</b><span class="d">Plus ${nTerms} drafting slips in defined terms and schedules.</span><span class="cta">See the checklist</span></button>` : ""}
-      <p class="ez-sec">Matters</p>
+      <p class="ez-hsec">Matters</p>
       <div class="ez-rows">
         <button data-ez="start"><span><b>Maple Ridge Towers</b><small>Northgate Fictional Homes Inc. · amended disclosure statement</small></span><span class="st on">In review</span></button>
         <div><span><b>Lakeshore Commons</b><small>Same developer · 2025 · Grace compares its wording</small></span><span class="st">Closed</span></div>
         <div><span><b>Birch Hill Residences</b><small>Same developer · 2023 · Grace compares its wording</small></span><span class="st">Closed</span></div>
       </div>
-      <p class="ez-sec">What your firm's version can add</p>
+      <p class="ez-hsec">What your firm's version can add</p>
       <div class="ez-soon"><p>Not in this demo. Tell us which you'd want first:</p><ul>
         <li>Per-unit closings: each statement of adjustments checked against its agreement</li>
         <li>Lender files: the commitment letter checked against the charge and security</li>

@@ -32,6 +32,7 @@ export function render(mode, opts = {}) {
     .replaceAll("__FACE__", face)
     .replace("__LIVE__", (hosted || mode === "server") && opts.live ? "true" : "false")
     .replace("__VOICE__", hosted && opts.voice ? "true" : "false")
+    .replace("__CHAT__", hosted && opts.chat ? "true" : "false")
     .replace("__CLIPS__", hosted ? "true" : "false")
     .replace("__STEP_CLIPS__", hosted && existsSync(`${root}web/assets/voice/step1.mp3`) ? JSON.stringify({ 1: "/voice/step1.mp3", 2: "/voice/step2.mp3", 3: "/voice/step3.mp3" }) : "null")
     .replace("__LOCAL_MODEL__", opts.localModel ? "true" : "false")

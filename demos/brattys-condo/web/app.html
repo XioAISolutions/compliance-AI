@@ -206,6 +206,23 @@
 .dk-filed{background:#eef7f6;border-radius:8px;padding:8px 10px}
 .ez-rows .st.bad{color:var(--high);font-weight:700}
 .ez-act.dk-act{position:static;background:none;padding-top:8px}
+.gchat{position:fixed;inset:0;z-index:60;background:#fbfaf7;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+.gchat[hidden]{display:none}
+.gc-top{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--navy);color:#fff}.gc-top span{flex:1;font-size:.8em;opacity:.8}.gc-top .ez-small{color:#fff;margin:0}
+.gc-log{flex:1;overflow-y:auto;padding:12px 14px;-webkit-overflow-scrolling:touch}
+.gc-me{margin:10px 0 10px auto;max-width:85%;width:fit-content;background:var(--accent);color:#fff;border-radius:16px 16px 4px 16px;padding:9px 13px;white-space:pre-wrap}
+.gc-g{margin:10px 0;max-width:94%;background:#fff;border:1px solid var(--line);border-radius:16px 16px 16px 4px;padding:10px 13px}.gc-g>p{margin:4px 0}
+.gc-wait p{color:#5b6474;font-style:italic}
+.gc-cite{border-left:4px solid var(--ok);padding:4px 8px;margin:6px 0;font-size:.92em}.gc-cite small{display:block;color:#4a5263}.gc-cite b{color:var(--ok)}
+.gc-edit{border:1px solid #c9d3e3;border-radius:10px;padding:8px 10px;margin:8px 0;background:#f8fafd}.gc-edit small{display:block;color:#4a5263;margin-bottom:4px}
+.gc-done{color:var(--ok);font-weight:700;margin:6px 0 0}
+.gc-draft{border:1px dashed #b8c2d3;border-radius:10px;padding:8px 10px;margin:8px 0}.gc-draft small{color:#4a5263}.gc-dtext{white-space:pre-wrap;margin:6px 0}
+.gc-note{font-size:.85em;color:#8a5a00}.gc-acts{margin:4px 0 0}
+.gc-chips{display:flex;gap:8px;overflow-x:auto;padding:6px 14px}.gc-chips button{flex:none;border:1px solid var(--accent);color:var(--accent);background:#fff;border-radius:999px;padding:7px 12px;font:inherit;font-size:.9em;cursor:pointer}
+.gc-form{display:flex;gap:8px;padding:8px 14px 4px;align-items:flex-end}.gc-form textarea{flex:1;font:inherit;font-size:16px;border:1px solid #9aa4b5;border-radius:12px;padding:10px;resize:none}.gc-form .ez-big{width:auto;margin:0;padding:12px 18px}
+.gc-fine{font-size:.75em;color:#5b6474;margin:0;padding:0 14px calc(8px + env(safe-area-inset-bottom))}
+.gchat-open{display:block;width:100%;text-align:left;border:2px solid var(--accent);border-radius:14px;background:#fff;padding:13px 16px;font:inherit;color:#5b6474;cursor:pointer;margin:6px 0 4px}.gchat-open b{color:var(--accent)}
+body:not(.easy) .gchat-btn{display:none}
 .ez-soon{background:#f3f6fb;border:1px dashed #b8c2d3;border-radius:14px;padding:12px 16px}
 .ez-soon p{margin:0 0 6px;color:#4a5263}.ez-soon ul{margin:0;padding-left:18px;color:#4a5263}.ez-soon li{margin:4px 0}
 .ez-sum{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:.92em;margin:10px 0 4px}
@@ -353,11 +370,19 @@
   <div class="brand"><span class="face logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><div><span class="t1">Grace · Condo document check</span><span class="t2" id="sub">AI review software. Made-up documents for this demonstration.</span></div></div>
   <div class="prog" title="Items decided"><div class="bar"><i id="prog-fill"></i></div><span id="prog-text"></span></div>
   <button class="btn light" id="export-btn">Export</button>
+  <button class="ez-mode gchat-btn" id="chat-btn" hidden>Ask Grace</button>
   <button class="ez-mode" id="mode-btn">Full view</button>
 </header>
 <nav class="seg" id="seg"><button data-view="grace" class="on">Grace</button><button data-view="issues">Issues</button><button data-view="docs">Documents</button><button data-view="record">Record</button></nav>
 
 <main id="easy" aria-live="polite"></main>
+<div id="gchat" class="gchat" role="dialog" aria-label="Talk to Grace" hidden>
+  <div class="gc-top"><b>Grace</b><span>AI assistant · made-up files · you decide</span><button class="ez-small" id="gchat-close">Close</button></div>
+  <div class="gc-log" id="gchat-log" aria-live="polite"></div>
+  <div class="gc-chips" id="gchat-chips"></div>
+  <form class="gc-form" id="gchat-form"><textarea id="gchat-in" rows="2" maxlength="1200" placeholder="Ask anything, or tell Grace what to change"></textarea><button class="ez-big ez-go" id="gchat-send" type="submit">Send</button></form>
+  <p class="gc-fine">Your question, the made-up files and your decisions go to the AI model. Every quote and change is checked before you see it. Your own uploaded files are not sent.</p>
+</div>
 
 <div class="app" id="app" data-view="grace">
   <section class="pane" id="pane-grace" aria-label="Grace">
@@ -880,7 +905,7 @@ function renderRecord() {
 // All records are made up and computed in firmdesk.mjs. Grace quotes; the lawyer decides.
 let ezDesk = null, deskCalls = {}, deskMsg = "";
 const DESK_NOW = new Date();
-const deskClosings = () => fdClosings(DESK_NOW), deskMail = () => fdInbox(DESK_NOW), deskConflicts = () => fdConflicts();
+const deskClosings = () => fdClosings(DESK_NOW, deskOverrides || {}), deskMail = () => fdInbox(DESK_NOW), deskConflicts = () => fdConflicts();
 const DESK_DOC = { aps: "Agreement of purchase and sale", soa: "Statement of adjustments", com: "Mortgage commitment", file: "Closing file" };
 const UNIT_CALLS = { fix: "Fix it before closing", ask: "Ask the buyer's lawyer", note: "Note on file" };
 const CONFLICT_CALLS = { clear: "Clear to act", consent: "Act only with written consent", decline: "Decline the matter" };
@@ -938,7 +963,7 @@ function renderUnit(unit) {
     ${draft.length ? `<div class="ez-say"><p><b>Corrected lines for a revised statement of adjustments</b> (worked out from the agreement; check before you send):</p><ul class="ez-list">${draft.map((d) => `<li>${esc(d)}</li>`).join("")}</ul></div>` : ""}
     ${call ? `<div class="ez-done">You chose: <b>${esc(UNIT_CALLS[call])}</b></div>` : ""}
     <div class="ez-act dk-act">${x.bad ? `<p>What would you like to do?</p>${Object.entries(UNIT_CALLS).map(([k, t], j) => `<button class="ez-big ${j ? "ez-alt" : "ez-go"}" data-ez="desk-call" data-unit="${esc(x.unit)}" data-call="${k}">${esc(t)}</button>`).join("")}` : `<p>Nothing for you on this file. It's ready for closing.</p>`}
-    <button class="ez-small" data-ez="desk-closings">All closings</button><button class="ez-small" data-ez="desk-home">Back to your desk</button>${next && next.unit !== x.unit ? `<button class="ez-small" data-ez="desk-unit" data-unit="${esc(next.unit)}">Next file that needs you: Unit ${esc(next.unit)}</button>` : ""}</div>`;
+    ${CHAT ? `<button class="ez-small" data-ez="chat-open">Ask Grace about this file</button>` : ""}<button class="ez-small" data-ez="desk-closings">All closings</button><button class="ez-small" data-ez="desk-home">Back to your desk</button>${next && next.unit !== x.unit ? `<button class="ez-small" data-ez="desk-unit" data-unit="${esc(next.unit)}">Next file that needs you: Unit ${esc(next.unit)}</button>` : ""}</div>`;
 }
 function renderConflict() {
   const k = deskConflicts(), mail = deskMail().find((m) => m.filed.kind === "conflict"), call = deskCalls.conflict;
@@ -988,6 +1013,139 @@ function conflictText() {
   for (const p of k.clear) L.push(`${p.name} (${p.role}): no match.`);
   L.push("", `Grace finds name matches. Whether there is a conflict is the lawyer's call.`, `Lawyer's decision: ${CONFLICT_CALLS[deskCalls.conflict] || "not decided"}`);
   return L.join("\n");
+}
+
+// ---------- Grace's chat (real model, only when the link is set to send) ----------
+// What the lawyer types, the screen they're on, their decisions and the made-up documents go to the
+// hosted service and on to the AI model. Every quote and every proposed change comes back checked by
+// separate code; a change is applied only when the lawyer presses Apply.
+const CHAT = __CHAT__;
+var deskOverrides = {}; let chatLog = [], chatBusy = false, chatOpen = false;
+function chatDocTitle(id) {
+  if (String(id).startsWith("lc-") || String(id).startsWith("mail-") || id === "firm-matters" || id === "new-matter") { const d = fdDeskDocs(DESK_NOW, deskOverrides).find((x) => x.id === id); return d ? d.title : id; }
+  return `Maple Ridge Towers ${shortName(origTitle(id))}`;
+}
+function chatScreen() {
+  if (ezDesk) {
+    if (ezDesk.view === "unit") { const x = deskClosings().items.find((y) => y.unit === ezDesk.unit); return x ? `Lakeshore Commons Unit ${x.unit} closing file (${x.buyer}), ${x.bad ? x.checks.filter((k) => !k.ok).map((k) => k.label).join("; ") + " failing" : "all checks pass"}` : "the closing files"; }
+    return { closings: "the month-end closing board for Lakeshore Commons", conflict: "the conflict search on the new Harbour View Retail Ltd. matter", inbox: "the overnight mail" }[ezDesk.view] || "the desk";
+  }
+  if (ezCompare) return "the amended Maple Ridge Towers disclosure statement, compared with the version buyers have";
+  const n = result.findings.length;
+  if (easyIdx >= 0 && easyIdx < n) { const f = easyItems()[easyIdx]; return `Maple Ridge Towers problem ${easyIdx + 1} of ${n}: ${f.label}`; }
+  if (easyIdx === n) return "the Maple Ridge Towers firm checklist";
+  return "the firm's desk (home screen)";
+}
+function chatState() {
+  const c = deskClosings(), parts = [];
+  for (const x of c.items) { const call = deskCalls["unit:" + x.unit]; if (call) parts.push(`Unit ${x.unit}: ${UNIT_CALLS[call]}`); if (x.edited.length) parts.push(`Unit ${x.unit}: the lawyer applied changes to the ${x.edited.map((k) => FD_DOC_TITLES[k]).join(" and ")}`); }
+  if (deskCalls.conflict) parts.push(`New matter: ${CONFLICT_CALLS[deskCalls.conflict]}`);
+  const nd = Object.keys(decisions).length; if (nd) parts.push(`Maple Ridge: ${nd} of ${result.findings.length} problems decided`);
+  return parts.join("; ");
+}
+function chatChips() {
+  if (ezDesk && ezDesk.view === "unit") return [`What's wrong with Unit ${ezDesk.unit}?`, `Fix the statement of adjustments for Unit ${ezDesk.unit}`, `Draft a note to the buyer's lawyer for Unit ${ezDesk.unit}`];
+  if (ezDesk && ezDesk.view === "conflict") return ["Why is Northgate flagged?", "Is Harbourview Retail the same company?", "Draft a consent letter outline for the two clients"];
+  if (ezDesk && ezDesk.view === "inbox") return ["Which email needs an answer today?", "Draft a reply to Ferncliff Trust about Unit 1510"];
+  if (ezDesk) return ["Which closing is most at risk?", "Fix every statement of adjustments that's wrong", "What's due today?"];
+  if (easyIdx >= 0 && easyIdx < result.findings.length) return ["Explain this problem in one line", "Change the disclosure statement to match the declaration"];
+  return ["What needs me first today?", "Which closing is most at risk?", "Any conflicts with the new matter?"];
+}
+function chatOpenNow() { chatOpen = true; $("gchat").hidden = false; document.body.classList.add("chatting"); renderChat(); setTimeout(() => { try { $("gchat-in").focus(); } catch {} }, 50); }
+function chatClose() { chatOpen = false; $("gchat").hidden = true; document.body.classList.remove("chatting"); renderEasy(); }
+const OPEN_LABEL = (o) => o === "closings" ? "Open the closing files" : o === "conflict" ? "Open the conflict search" : o === "inbox" ? "Open the mail" : o === "review" ? "Open the amendment review" : o === "home" ? "Back to your desk" : o.startsWith("unit:") ? `Open Unit ${o.slice(5)}` : "";
+function redlineLine(a, b) { return redline(wordDiff(a, b)); }
+function renderChat() {
+  if (!chatOpen) return;
+  const log = $("gchat-log");
+  const hello = `<div class="gc-g"><p>I've read the closing files, the overnight mail, the firm's matters and the Maple Ridge package. Tell me what you need, or ask me to change a document. I'll show you the change before anything is applied.</p></div>`;
+  log.innerHTML = hello + chatLog.map((m, i) => {
+    const q = `<div class="gc-me">${esc(m.q)}</div>`;
+    if (m.pending) return q + `<div class="gc-g gc-wait"><p>Grace is reading the files…</p></div>`;
+    if (m.error) return q + `<div class="gc-g"><p>I couldn't answer just now: ${esc(m.error)}</p></div>`;
+    const a = m.a;
+    const cites = a.cites.length ? `<div class="gc-cites">${a.cites.map((c) => `<div class="gc-cite"><small>${esc(chatDocTitle(c.doc_id))}, line ${c.line} · <b>✓ found word for word</b></small>“${esc(c.quote)}”</div>`).join("")}</div>` : "";
+    const gone = a.dropped.length + a.editsDropped.length ? `<p class="gc-note">${a.dropped.length ? `${a.dropped.length} ${a.dropped.length === 1 ? "quote was" : "quotes were"} removed because ${a.dropped.length === 1 ? "it wasn't" : "they weren't"} in the documents word for word. ` : ""}${a.editsDropped.length ? `${a.editsDropped.length} proposed ${a.editsDropped.length === 1 ? "change was" : "changes were"} held back because the line to replace wasn't in the document.` : ""}</p>` : "";
+    const edits = a.edits.map((e, j) => {
+      const done = m.applied && m.applied[j];
+      return `<div class="gc-edit"><small>${esc(chatDocTitle(e.doc_id))}, line ${e.line}</small><div class="redline">${redlineLine(e.find, e.replace)}</div>${done ? `<p class="gc-done">✓ ${esc(done)}</p>` : `<button class="ez-small gc-apply" data-chat="apply" data-i="${i}" data-j="${j}">Apply this change</button>`}</div>`;
+    }).join("");
+    const applyAll = a.edits.length > 1 && a.edits.some((_, j) => !(m.applied && m.applied[j])) ? `<button class="ez-small" data-chat="apply-all" data-i="${i}">Apply all ${a.edits.length} changes</button>` : "";
+    const draft = a.draft ? `<div class="gc-draft"><small>Draft for you to check (not sent)</small><div class="gc-dtext">${esc(a.draft)}</div><button class="ez-small" data-chat="copy" data-i="${i}">Copy the draft</button></div>` : "";
+    const open = a.open ? `<button class="ez-small" data-chat="open" data-go="${esc(a.open)}">${esc(OPEN_LABEL(a.open))}</button>` : "";
+    const listen = VOICE ? `<button class="ez-small" data-chat="listen" data-i="${i}">Listen</button>` : "";
+    return q + `<div class="gc-g"><p>${esc(a.answer)}</p>${cites}${edits}${applyAll}${draft}${gone}<p class="gc-acts">${open}${listen}</p></div>`;
+  }).join("");
+  $("gchat-chips").innerHTML = chatBusy ? "" : chatChips().map((c) => `<button data-chat="chip">${esc(c)}</button>`).join("");
+  $("gchat-send").disabled = chatBusy;
+  log.scrollTop = log.scrollHeight;
+}
+async function chatSend(text) {
+  const q = String(text || "").trim().slice(0, 1200);
+  if (!q || chatBusy) return;
+  const entry = { q, pending: true }; chatLog.push(entry); chatBusy = true; $("gchat-in").value = ""; renderChat();
+  try {
+    const history = chatLog.filter((m) => m.a).slice(-8).map((m) => ({ q: m.q, a: m.a.answer }));
+    const res = await fetch("/api/desk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question: q, now: DESK_NOW.toISOString(), overrides: deskOverrides, docs, screen: chatScreen(), state: chatState(), history }) });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error || "the AI model was unavailable");
+    entry.a = { answer: String(body.answer || ""), cites: body.cites || [], dropped: body.dropped || [], edits: body.edits || [], editsDropped: body.editsDropped || [], draft: body.draft || "", open: body.open || "" };
+    entry.applied = {};
+    log_("grace.chat", { reason: `${q.slice(0, 80)} (${entry.a.cites.length} quotes checked, ${entry.a.edits.length} changes proposed)` });
+  } catch (e) { entry.error = e.message || String(e); }
+  entry.pending = false; chatBusy = false; renderChat();
+  if (entry.a && VOICE && voiceOn) speak({ text: entry.a.answer });
+}
+// Apply one checked change. The line must still be there; otherwise nothing changes.
+function chatApply(i, j) {
+  const m = chatLog[i], e = m && m.a && m.a.edits[j];
+  if (!e || (m.applied && m.applied[j])) return;
+  const swap = (text) => { const lines = text.split("\n"); if (lines[e.line - 1] === undefined || lines[e.line - 1].trim() !== e.find.trim()) return null; lines[e.line - 1] = e.replace; return lines.join("\n"); };
+  let msg;
+  if (e.doc_id.startsWith("lc-")) {
+    const [, unit, kind] = e.doc_id.split("-");
+    const x = deskClosings().items.find((y) => y.unit === unit);
+    const next = x && swap(x.records[kind]);
+    if (next == null) { m.applied[j] = "Not applied: that line has changed since Grace proposed this."; return renderChat(); }
+    deskOverrides[e.doc_id] = next;
+    const y = deskClosings().items.find((z) => z.unit === unit);
+    msg = `Applied. I checked Unit ${unit} again: ${y.bad ? `${y.bad} ${y.bad === 1 ? "check still fails" : "checks still fail"} (${y.checks.filter((k) => !k.ok).map((k) => k.label.toLowerCase()).join("; ")}).` : "all 5 checks pass now."}`;
+  } else if (docs.some((d) => d.id === e.doc_id)) {
+    const d = docs.find((z) => z.id === e.doc_id), next = swap(d.text);
+    if (next == null) { m.applied[j] = "Not applied: that line has changed since Grace proposed this."; return renderChat(); }
+    const before = result.findings.length;
+    docs = docs.map((z) => (z.id === e.doc_id ? { ...z, text: next } : z)); run("Grace applied a change the lawyer accepted");
+    msg = `Applied. I checked all five Maple Ridge documents again: ${result.findings.length} ${result.findings.length === 1 ? "place disagrees" : "places disagree"} (was ${before}).`;
+  } else { m.applied[j] = "Not applied: Grace can't change that document."; return renderChat(); }
+  m.applied[j] = msg;
+  log_("grace.change.applied", { reason: `${chatDocTitle(e.doc_id)}, line ${e.line}` });
+  renderChat();
+}
+function chatNavigate(o) {
+  chatClose();
+  if (o === "closings") return deskOpen("closings");
+  if (o === "conflict") return deskOpen("conflict");
+  if (o === "inbox") return deskOpen("inbox");
+  if (o.startsWith("unit:")) return deskOpen("unit", { unit: o.slice(5) });
+  if (o === "review") { ezDesk = null; ezRulesHome = false; ezGuide = true; ezCompare = { from: "home", docId: "01-disclosure-statement", calls: {} }; return runCompare("01-disclosure-statement", REVISED_SAMPLE, ""); }
+  ezDesk = null; easyIdx = -1; return renderEasy();
+}
+if (CHAT) {
+  $("chat-btn").hidden = false;
+  $("chat-btn").onclick = () => (chatOpen ? chatClose() : chatOpenNow());
+  $("gchat-close").onclick = chatClose;
+  $("gchat-form").onsubmit = (e) => { e.preventDefault(); chatSend($("gchat-in").value); };
+  $("gchat-in").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); chatSend($("gchat-in").value); } });
+  $("gchat").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-chat]"); if (!b) return;
+    const a = b.dataset.chat, i = Number(b.dataset.i);
+    if (a === "chip") return chatSend(b.textContent);
+    if (a === "apply") return chatApply(i, Number(b.dataset.j));
+    if (a === "apply-all") { chatLog[i].a.edits.forEach((_, j) => chatApply(i, j)); return; }
+    if (a === "open") return chatNavigate(b.dataset.go);
+    if (a === "copy") { try { navigator.clipboard.writeText(chatLog[i].a.draft); b.textContent = "Copied"; } catch { b.textContent = "Select the text to copy it"; } return; }
+    if (a === "listen") { const was = voiceOn; voiceOn = true; speak({ text: chatLog[i].a.answer }); voiceOn = was; }
+  });
 }
 
 // ---------- exports ----------
@@ -1852,6 +2010,7 @@ function renderEasy() {
     h = `<p class="ez-kicker">Grace · your firm's desk · demonstration</p>
       <h1>Good morning. Here's what needs a lawyer today.</h1>
       <p class="lead">A made-up condo practice that acts for developers${dc ? `, on ${esc(fdDayText(fdDemoDay(DESK_NOW)))}, two business days before month-end closings` : ""}. Grace has read the overnight mail and the closing files.</p>
+      ${CHAT ? `<button class="gchat-open" data-ez="chat-open"><b>Ask Grace</b> · “What needs me first today?” or “Fix Unit 807's statement”</button>` : ""}
       <p class="ez-hsec">Needs you today</p>
       ${dc ? `<button class="ez-card go" data-ez="desk-closings"><span class="hc-top"><span>Lakeshore Commons · closings ${esc(fdDayText(dc.day).replace(/, \d{4}$/, ""))}</span><span class="pill">Start here</span></span>
         <b class="t">${dc.items.length} closings on ${esc(fdDayText(dc.day).split(",")[0])}: ${dc.needYou} files need you</b><span class="d">Each statement of adjustments, deposit, lender commitment and closing file checked against its agreement. Problems are quoted from the file.</span>
@@ -1881,7 +2040,7 @@ function renderEasy() {
         <li>Your real mailbox and matter list, connected with the firm's permission</li>
         <li>Lender files: the commitment checked against the charge and the security</li>
         <li>Every matter's deadlines in one calendar</li></ul></div>
-      <p class="muted" style="margin-top:18px">Every document here is made up (about ${(Math.round(packageWords() / 500) * 500).toLocaleString("en-CA")} words, written to read like a real package). Nothing you type or open here leaves this page.</p>
+      <p class="muted" style="margin-top:18px">Every document here is made up (about ${(Math.round(packageWords() / 500) * 500).toLocaleString("en-CA")} words, written to read like a real package). ${CHAT ? "The checks run in this page. What you type to Grace goes to the AI model with these made-up files; a file of your own that you open stays in this page." : "Nothing you type or open here leaves this page."}</p>
       <details class="ez-more"><summary>More</summary><p><button class="ez-small" data-ez="next">Check only the whole package for disagreements (${n})</button><button class="ez-small" data-ez="how">How Grace works, and how to check her</button><button class="ez-small" data-ez="blind">Test Grace blind</button><button class="ez-small" data-ez="own">Read one of your own documents, in this browser only</button>${SHAREABLE ? `<button class="ez-small" data-ez="share">Send this to a colleague</button>` : ""}</p></details>
       <p class="muted" id="ez-share-box"></p>
       <p class="muted" style="margin-top:28px;border-top:1px solid var(--line);padding-top:14px">Made by XIO AI Inc., Toronto. Grace is software, not a person.</p>`;
@@ -2032,6 +2191,7 @@ $("easy").addEventListener("click", (e) => {
   if (j) { e.preventDefault(); const t = $(j.dataset.jump); if (t && t.scrollIntoView) t.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
   const b = e.target.closest("button[data-ez]"); if (!b) return;
   const a = b.dataset.ez, n = result.findings.length;
+  if (a === "chat-open") { if (CHAT) chatOpenNow(); return; }
   if (a.startsWith("desk-")) {
     if (a === "desk-closings") return deskOpen("closings");
     if (a === "desk-inbox") return deskOpen("inbox");

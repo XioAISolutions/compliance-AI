@@ -90,25 +90,29 @@ function fdLine(text, re) {
   return i < 0 ? null : { line: i + 1, quote: lines[i] };
 }
 
-export function fdClosings(now = new Date()) {
+// Record ids, as the chat and its edits name them: lc-807-aps, lc-807-soa, lc-807-com, lc-807-file.
+export const FD_DOC_TITLES = { aps: "agreement of purchase and sale", soa: "statement of adjustments", com: "mortgage commitment", file: "closing file" };
+export function fdClosings(now = new Date(), overrides = {}) {
   const day = fdClosingDay(now);
   const items = FD_UNITS.map((u) => {
     const r = fdRecords(u, day), checks = [];
-    const q = (doc, re) => { const x = fdLine(r[doc], re); return x ? { doc, ...x, ok: fdFound(r[doc], x.quote) } : null; };
+    for (const k of Object.keys(r)) { const o = overrides[`lc-${u.unit}-${k}`]; if (typeof o === "string") r[k] = o; }
+    const missing = (doc) => ({ doc, line: 0, quote: "(this line is missing from the " + FD_DOC_TITLES[doc] + ")", ok: false, missing: true });
+    const q = (doc, re) => { const x = fdLine(r[doc], re); return x ? { doc, ...x, ok: fdFound(r[doc], x.quote) } : missing(doc); };
     const price = q("aps", /^1\.1 /), soaPrice = q("soa", /^Sale price/), deps = u.deps.map((_, i) => q("aps", new RegExp(`^2\\.${i + 1} `)));
     const soaDeps = q("soa", /^Credit purchaser/), adj = q("soa", /^Adjustments/), bal = q("soa", /^Balance due/), exp = q("com", /expires on/), dir = q("file", /^Direction re funds/);
-    const money = (x) => fdParseMoney((x.quote.match(/\$[\d,]+(?:\.\d+)?/) || [])[0]);
+    const money = (x) => (x.missing ? NaN : fdParseMoney((x.quote.match(/\$[\d,]+(?:\.\d+)?/) || [])[0]));
     const pA = money(price), pS = money(soaPrice), dA = deps.reduce((a, x) => a + money(x), 0), dS = money(soaDeps), aS = money(adj), bS = money(bal);
     checks.push({ key: "price", label: "Sale price matches the agreement", ok: pA === pS, detail: pA === pS ? `${fdMoney(pA)} in both.` : `The statement of adjustments says ${fdMoney(pS)}; the agreement says ${fdMoney(pA)}.`, quotes: [price, soaPrice] });
     checks.push({ key: "deposits", label: "Deposits credited match the deposits paid", ok: dA === dS, detail: dA === dS ? `${fdMoney(dA)}, ${deps.length} deposits.` : `The statement credits ${fdMoney(dS)}; the agreement records ${deps.length} deposits totalling ${fdMoney(dA)}.`, quotes: dA === dS ? [soaDeps] : [soaDeps, ...deps] });
     const should = Math.round((pA - dA + aS) * 100) / 100;
     checks.push({ key: "balance", label: "Balance due is right", ok: should === bS, detail: should === bS ? `${fdMoney(bS)}.` : `The statement says ${fdMoney(bS)}. From the agreement's price and deposits it should be ${fdMoney(should)}, a difference of ${fdMoney(Math.abs(Math.round((bS - should) * 100) / 100))}.`, quotes: [bal] });
-    const ed = fdParseDate(exp.quote);
-    checks.push({ key: "commitment", label: "Lender commitment still open on closing day", ok: ed >= day, detail: ed >= day ? `Open until ${fdDateText(ed)}.` : `It expires on ${fdDateText(ed)}, before closing on ${fdDateText(day)}.`, quotes: [exp] });
-    const dirOk = /: received\.$/.test(dir.quote);
+    const ed = exp.missing ? null : fdParseDate(exp.quote);
+    checks.push({ key: "commitment", label: "Lender commitment still open on closing day", ok: !!ed && ed >= day, detail: !ed ? "No expiry date found in the commitment." : ed >= day ? `Open until ${fdDateText(ed)}.` : `It expires on ${fdDateText(ed)}, before closing on ${fdDateText(day)}.`, quotes: [exp] });
+    const dirOk = !dir.missing && /: received\.$/.test(dir.quote);
     checks.push({ key: "direction", label: "Direction re funds received", ok: dirOk, detail: dirOk ? "Received." : "Not yet received.", quotes: [dir] });
     const bad = checks.filter((c) => !c.ok);
-    return { unit: u.unit, buyer: u.buyer, buyerLaw: u.buyerLaw, lender: u.lender, price: pA, balance: bS, checks, bad: bad.length, records: r, allFound: checks.every((c) => c.quotes.every((x) => x && x.ok)) };
+    return { unit: u.unit, buyer: u.buyer, buyerLaw: u.buyerLaw, lender: u.lender, price: pA, balance: bS, checks, bad: bad.length, records: r, edited: Object.keys(r).filter((k) => typeof overrides[`lc-${u.unit}-${k}`] === "string"), allFound: checks.every((c) => c.quotes.every((x) => x && x.ok)) };
   });
   return { day, project: "Lakeshore Commons", items, needYou: items.filter((x) => x.bad).length };
 }
@@ -199,3 +203,14 @@ export function fdInbox(now = new Date()) {
     return { ...m, matter, because, askQuote: m.body[m.ask], askFound: m.body.includes(m.body[m.ask]) };
   });
 }
+
+// Everything the chat may read and quote, as plain documents with ids.
+export function fdDeskDocs(now = new Date(), overrides = {}) {
+  const c = fdClosings(now, overrides), out = [];
+  for (const x of c.items) for (const k of ["aps", "soa", "com", "file"]) out.push({ id: `lc-${x.unit}-${k}`, title: `Lakeshore Commons Unit ${x.unit} ${FD_DOC_TITLES[k]}`, text: x.records[k] });
+  for (const m of fdInbox(now)) out.push({ id: `mail-${m.id}`, title: `Email: ${m.subject}`, text: [`From: ${m.from}`, `Date: ${m.date}`, `Subject: ${m.subject}`, ...m.body].join("\n") });
+  out.push({ id: "firm-matters", title: "The firm's matters and parties", text: ["# The firm's matters (conflict index)", ...FD_MATTERS.map((m) => `${m.id} | ${m.name} | client ${m.client} | ${m.status} | parties: ${m.parties.map(([n, r]) => `${n} (${r})`).join("; ")}`)].join("\n") });
+  out.push({ id: "new-matter", title: "New matter intake", text: ["# New matter intake", `Matter: ${FD_NEW_MATTER.name}`, `Proposed client: ${FD_NEW_MATTER.client}`, ...FD_NEW_MATTER.parties.map(([n, r]) => `Party: ${n} (${r})`)].join("\n") });
+  return out;
+}
+export const FD_DOC_IDS = (now = new Date()) => fdDeskDocs(now).map((d) => d.id);

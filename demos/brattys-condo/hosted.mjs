@@ -18,6 +18,8 @@ import { extractWithModel } from "./engine/llm-extract.mjs";
 import { withDeskLease, DESK_MODEL, DESK_OLLAMA } from "./engine/desk-lease.mjs";
 import { askLive, askLocal, cleanDocs, checkQuotes, LIVE_MODEL } from "./engine/live.mjs";
 import { createGpuBroker } from "./engine/gpu-broker.mjs";
+import { askDesk } from "./engine/desk-chat.mjs";
+import { fdDeskDocs } from "./engine/firmdesk.mjs";
 
 const PORT = Number(process.env.PORT || 8080);
 const LOCAL = process.env.GRACE_DESK_LOCAL === "1";
@@ -58,7 +60,10 @@ function checkedGpuReply(kind, payload, reply) {
   } };
 }
 
-const page = render("hosted", { live: LIVE, voice: VOICE, localModel: LOCAL, modelRead: LOCAL || GPU });
+// Grace's chat on the firm desk runs only on the real model (Jan 1: Slava chose "Real model").
+const CHAT = ANTHROPIC;
+const MAPLE_TITLES = { "01-disclosure-statement": "disclosure statement", "02-declaration": "declaration", "03-budget-statement": "budget statement", "04-agreement-of-purchase-and-sale": "agreement of purchase and sale", "05-tarion-addendum": "Tarion addendum" };
+const page = render("hosted", { live: LIVE, voice: VOICE, localModel: LOCAL, modelRead: LOCAL || GPU, chat: CHAT });
 const OG_PNG = readFileSync(new URL("./web/assets/og.png", import.meta.url));
 // Grace's recorded lines (made once with ElevenLabs). Served as plain files, so listening needs no key and sends nothing.
 const CLIP_DIR = new URL("./web/assets/voice/", import.meta.url);
@@ -212,6 +217,31 @@ async function handle(req, res) {
       const context = { question, docs, findings: result.findings, decisions, history };
       const out = LOCAL ? await withDeskLease(() => askLocal({ baseUrl: DESK_OLLAMA, model: DESK_MODEL }, context)) : await askLive(client, context);
       return json(res, 200, { ...out, model: LOCAL ? DESK_MODEL : LIVE_MODEL });
+    }
+
+    if (path === "/api/desk" && req.method === "POST") {
+      if (!CHAT) return json(res, 404, { error: "Grace's chat is off on this link." });
+      if (!allow(req, "grace")) return json(res, 429, { error: "Grace has answered a lot of questions from this link today. Try again later." });
+      const body = await readJson(req, 300_000);
+      const question = typeof body.question === "string" ? body.question.trim().slice(0, 1200) : "";
+      if (!question) return json(res, 400, { error: "Empty question." });
+      // The demo's date comes from the page, but only within two days of the server's own clock.
+      const sent = Date.parse(body.now), nowMs = Date.now();
+      const now = Number.isFinite(sent) && Math.abs(sent - nowMs) < 2 * 86_400_000 ? new Date(sent) : new Date(nowMs);
+      const ids = new Set(fdDeskDocs(now).map((d) => d.id).filter((id) => id.startsWith("lc-")));
+      const overrides = {};
+      if (body.overrides && typeof body.overrides === "object" && !Array.isArray(body.overrides)) {
+        for (const [k, v] of Object.entries(body.overrides)) if (ids.has(k) && typeof v === "string" && v.length < 8000) overrides[k] = v;
+      }
+      if (body.docs !== undefined && (!Array.isArray(body.docs) || body.docs.length !== ORIGINALS.length || body.docs.some((d) => !d || typeof d.text !== "string" || d.text.length >= 20_000 || !ORIGINALS.some((o) => o.id === d.id)) || new Set(body.docs.map((d) => d.id)).size !== ORIGINALS.length)) {
+        return json(res, 400, { error: "Invalid demo documents." });
+      }
+      const maple = cleanDocs(body.docs, ORIGINALS).map((d) => ({ ...d, title: MAPLE_TITLES[d.id] || d.id }));
+      const history = Array.isArray(body.history) ? body.history.slice(-8).filter((h) => h && typeof h.q === "string" && typeof h.a === "string").map((h) => ({ q: h.q.slice(0, 600), a: h.a.slice(0, 900) })) : [];
+      const screen = typeof body.screen === "string" ? body.screen.slice(0, 300) : "";
+      const state = typeof body.state === "string" ? body.state.slice(0, 1500) : "";
+      const out = await askDesk(client, { question, screen, state, history, deskDocs: fdDeskDocs(now, overrides), mapleDocs: maple, findings: runCheck(maple).findings });
+      return json(res, 200, { ...out, model: LIVE_MODEL });
     }
 
     if (path === "/api/voice" && req.method === "POST") {

@@ -144,7 +144,15 @@ were wrapped across the page, and cites findings by page. A scanned PDF has no t
 refused with a message saying so; reading scans needs OCR, which this link does not do. A saved copy
 of the page opened from disk can't load the reader and says so.
 
-Two optional switches, set as Railway variables by the account owner (never in code or chat):
+For the public 4090 preview, set `GRACE_PUBLIC_FIXTURES_ONLY=1`, enable `GRACE_LINK_SENDS=1`, and
+keep the matching `GRACE_GPU_BROKER_TOKEN` on the Railway service and its worker. Use
+`GRACE_DAILY_LIMIT=40` for a short client preview. Ask Grace and open questions use the fictional
+sample files via the 4090. Uploaded documents and edits to private review files stay in the browser.
+The server selects its own original or amended Maple Ridge sample. The browser sends written
+questions, recent chat and the fictional closing desk context when the visitor uses live chat.
+Set `GRACE_LINK_SENDS=0` to switch model requests off while keeping the document checks available.
+
+Other hosted modes also require `GRACE_LINK_SENDS=1` and can use these optional variables:
 
 - `ANTHROPIC_API_KEY`: Grace answers open questions with a live model (`engine/live.mjs`, default
   `claude-opus-5-5`, server-side refusal fallback enabled). The review steps, letter, memo and client note
@@ -152,7 +160,8 @@ Two optional switches, set as Railway variables by the account owner (never in c
   if it is not in the documents. The page then allows `connect-src 'self'` and the hosted page says so.
 - `ELEVENLABS_API_KEY`: Grace can read her answers aloud through a server-side proxy (`/api/voice`).
 
-Both routes return 404 when their key is not set.
+The public 4090 preview disables the external model and voice routes. In other hosted modes,
+each optional route returns 404 when its key is missing.
 
 ## Exports
 

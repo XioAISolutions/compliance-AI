@@ -2,7 +2,7 @@
 // and can propose changes to a document. Separate code then checks every quote word
 // for word, and accepts a proposed change only if the line it replaces is really in
 // that document. Nothing is changed until the lawyer presses Apply on the page.
-// Used only by hosted.mjs, and only when GRACE_LINK_SENDS=1 and ANTHROPIC_API_KEY are set.
+// Used by the hosted model or by the authenticated local GPU worker.
 
 import { LIVE_MODEL, checkQuotes } from "./live.mjs";
 
@@ -44,11 +44,34 @@ const SCHEMA = {
   },
 };
 
-const numbered = (text) => text.split("\n").map((l, i) => `${String(i + 1).padStart(3, " ")}| ${l}`).join("\n");
+const numbered = (line, i) => `${String(i + 1).padStart(3, " ")}| ${line}`;
 
-export function deskContext({ deskDocs, mapleDocs, findings, state }) {
+function mapleExcerpt(doc, findings, question) {
+  const words = new Set((question.toLowerCase().match(/[a-z0-9]{3,}/g) || []).filter((word) => !/^(and|the|for|that|what|which|this|from|about|does|with|tell|please)$/.test(word)));
+  const cited = new Set(findings.flatMap((f) => f.sources.filter((s) => s.docId === doc.id).map((s) => s.line - 1)));
+  const lines = doc.text.split("\n");
+  const ranked = lines.map((line, i) => {
+    const matches = new Set((line.toLowerCase().match(/[a-z0-9]{3,}/g) || []).filter((word) => words.has(word)));
+    return { i, score: matches.size * 3 + (cited.has(i) ? 2 : 0) + (i === 0 ? 1 : 0) };
+  }).filter(({ score }) => score > 0).sort((a, b) => b.score - a.score);
+  const selected = [];
+  let remaining = 2400;
+  for (const { i } of ranked) {
+    if (lines[i].length + 7 > remaining) continue;
+    selected.push(i);
+    remaining -= lines[i].length + 7;
+  }
+  return selected.sort((a, b) => a - b).map((i) => numbered(lines[i], i)).join("\n");
+}
+
+export function deskContext({ deskDocs, mapleDocs, findings, state }, questionForExcerpts) {
   const docs = [...deskDocs, ...mapleDocs.map((d) => ({ id: d.id, title: `Maple Ridge Towers: ${d.title || d.id}`, text: d.text }))];
-  const body = docs.map((d) => `<document id="${d.id}" title="${String(d.title).replace(/"/g, "'")}">\n${numbered(d.text)}\n</document>`).join("\n\n");
+  const body = docs.map((d, i) => {
+    const text = questionForExcerpts !== undefined && i >= deskDocs.length
+      ? mapleExcerpt(d, findings, questionForExcerpts)
+      : d.text.split("\n").map(numbered).join("\n");
+    return `<document id="${d.id}" title="${String(d.title).replace(/"/g, "'")}">\n${text}\n</document>`;
+  }).join("\n\n");
   const list = findings.length ? findings.map((f) => `${f.number}. ${f.label} (${f.severity}). ${f.summary}`).join("\n") : "None.";
   return `The documents (each line starts with its line number and "| ", which quotes and edits must not include):\n\n${body}\n\nThe checker's findings on the Maple Ridge Towers package:\n${list}\n\nWhat the lawyer has decided so far: ${state || "nothing yet"}.`;
 }
@@ -57,14 +80,15 @@ export function deskContext({ deskDocs, mapleDocs, findings, state }) {
 export function checkEdits(edits, docs) {
   const kept = [], dropped = [];
   for (const e of Array.isArray(edits) ? edits : []) {
+    if (!e || typeof e.doc_id !== "string" || typeof e.find !== "string" || typeof e.replace !== "string") continue;
     const doc = docs.find((d) => d.id === e.doc_id);
-    const find = String(e && e.find || "").replace(/^\s*\d+\|\s?/, "");
-    const replace = String(e && e.replace || "").replace(/^\s*\d+\|\s?/, "");
+    const find = e.find.replace(/^\s*\d+\|\s?/, "");
+    const replace = e.replace.replace(/^\s*\d+\|\s?/, "");
     if (!doc) { dropped.push({ ...e, reason: "no such document" }); continue; }
     const lines = doc.text.split("\n");
     const i = lines.findIndex((l) => l.trim() === find.trim());
     if (i < 0 || !find.trim()) { dropped.push({ doc_id: e.doc_id, find, reason: "that line isn't in the document word for word" }); continue; }
-    if (!replace.trim() || /\n/.test(replace) || replace.length > 600) { dropped.push({ doc_id: e.doc_id, find, reason: "the new line wasn't a single line" }); continue; }
+    if (!replace.trim() || /[\r\n]/.test(replace) || replace.length > 600) { dropped.push({ doc_id: e.doc_id, find, reason: "the new line wasn't a single line" }); continue; }
     if (replace.trim() === lines[i].trim()) continue;
     kept.push({ doc_id: doc.id, title: doc.title || doc.id, line: i + 1, find: lines[i], replace: replace.trim() });
   }
@@ -73,9 +97,12 @@ export function checkEdits(edits, docs) {
 
 const OPEN = /^(closings|conflict|inbox|review|home|unit:\d{3,4})$/;
 
-export async function askDesk(client, { question, screen, deskDocs, mapleDocs, findings, state, history = [] }) {
-  const turns = history.slice(-8).filter((h) => h && typeof h.q === "string" && typeof h.a === "string");
-  const ask = `${turns.length ? `Earlier in this conversation:\n${turns.map((t) => `Lawyer: ${t.q.slice(0, 600)}\nGrace: ${t.a.slice(0, 900)}`).join("\n")}\n\n` : ""}The lawyer is looking at: ${screen || "the desk"}.\n\nThe lawyer says: ${question}`;
+function deskQuestion({ question, screen, history = [] }, count) {
+  const turns = history.slice(-count).filter((h) => h && typeof h.q === "string" && typeof h.a === "string");
+  return `${turns.length ? `Earlier in this conversation:\n${turns.map((t) => `Lawyer: ${t.q.slice(0, 600)}\nGrace: ${t.a.slice(0, 900)}`).join("\n")}\n\n` : ""}The lawyer is looking at: ${screen || "the desk"}.\n\nThe lawyer says: ${question}`;
+}
+
+export async function askDesk(client, context) {
   const res = await client.beta.messages.create({
     model: LIVE_MODEL,
     max_tokens: 6000,
@@ -83,18 +110,48 @@ export async function askDesk(client, { question, screen, deskDocs, mapleDocs, f
     fallbacks: "default",
     system: SYSTEM,
     output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } },
-    messages: [{ role: "user", content: [{ type: "text", text: deskContext({ deskDocs, mapleDocs, findings, state }), cache_control: { type: "ephemeral" } }, { type: "text", text: ask }] }],
+    messages: [{ role: "user", content: [{ type: "text", text: deskContext(context), cache_control: { type: "ephemeral" } }, { type: "text", text: deskQuestion(context, 8) }] }],
   });
   if (res.stop_reason === "refusal") return { answer: "I can't help with that one. Ask me about the files on the desk and I'll answer from them.", cites: [], dropped: [], edits: [], editsDropped: [], draft: "", open: "" };
   const text = (res.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
-  return checkDeskAnswer(text, [...deskDocs, ...mapleDocs]);
+  return checkDeskAnswer(text, [...context.deskDocs, ...context.mapleDocs]);
+}
+
+export async function askDeskLocal({ baseUrl, model }, context) {
+  const hints = [context.question, context.screen, ...(context.history || []).slice(-2).map((h) => h.q)].filter(Boolean).join(" ");
+  const response = await fetch(`${baseUrl}/api/chat`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: "system", content: SYSTEM },
+        { role: "user", content: `${deskContext(context, hints)}\n\n${deskQuestion(context, 3)}` },
+      ],
+      stream: false,
+      think: false,
+      format: SCHEMA,
+      options: { temperature: 0, num_ctx: 16384, num_predict: 2048 },
+      keep_alive: -1,
+    }),
+    signal: AbortSignal.timeout(180_000),
+  });
+  if (!response.ok) throw new Error(`Local desk model returned ${response.status}`);
+  const body = await response.json();
+  return checkDeskAnswer(body.message?.content || "", [...context.deskDocs, ...context.mapleDocs]);
 }
 
 export function checkDeskAnswer(text, docs) {
   let p;
   try { p = JSON.parse(text); } catch { throw new Error("The model's answer could not be read."); }
-  const { kept, dropped } = checkQuotes(p.cites, docs);
-  const ed = checkEdits(p.edits, docs);
+  if (!p || typeof p.answer !== "string") throw new Error("The model's answer could not be read.");
+  return checkDeskReply(p, docs);
+}
+
+export function checkDeskReply(p, docs) {
+  const cites = Array.isArray(p.cites) ? p.cites.slice(0, 100).filter((c) => c && typeof c.doc_id === "string" && typeof c.quote === "string") : [];
+  const { kept, dropped } = checkQuotes(cites, docs);
+  const ed = checkEdits(Array.isArray(p.edits) ? p.edits.slice(0, 100) : [], docs);
   const open = OPEN.test(String(p.open || "")) ? p.open : "";
   return { answer: String(p.answer || "").slice(0, 2500), cites: kept, dropped, edits: ed.kept, editsDropped: ed.dropped, draft: String(p.draft || "").slice(0, 4000), open };
 }

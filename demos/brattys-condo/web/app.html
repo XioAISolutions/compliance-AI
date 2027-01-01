@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>Grace: condo document check (demo)</title>
-<meta name="description" content="Grace checks an amended condo disclosure statement change by change, and checks the whole package again. Made-up documents. Nothing you type or open leaves the page.">
+<meta name="description" content="Try Grace on a fictional condo file. Review edits and check the whole package again.">
 <link rel="icon" href="__FACE__">
 <!--OG-->
 <style>
@@ -209,7 +209,7 @@
 .gchat{position:fixed;inset:0;z-index:60;background:#fbfaf7;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
 .gchat[hidden]{display:none}
 .gc-top{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--navy);color:#fff}.gc-top span{flex:1;font-size:.8em;opacity:.8}.gc-top .ez-small{color:#fff;margin:0}
-.gc-log{flex:1;overflow-y:auto;padding:12px 14px;-webkit-overflow-scrolling:touch}
+.gc-log{flex:1;min-height:0;overflow-y:auto;padding:12px 14px;-webkit-overflow-scrolling:touch}
 .gc-me{margin:10px 0 10px auto;max-width:85%;width:fit-content;background:var(--accent);color:#fff;border-radius:16px 16px 4px 16px;padding:9px 13px;white-space:pre-wrap}
 .gc-g{margin:10px 0;max-width:94%;background:#fff;border:1px solid var(--line);border-radius:16px 16px 16px 4px;padding:10px 13px}.gc-g>p{margin:4px 0}
 .gc-wait p{color:#5b6474;font-style:italic}
@@ -219,10 +219,15 @@
 .gc-draft{border:1px dashed #b8c2d3;border-radius:10px;padding:8px 10px;margin:8px 0}.gc-draft small{color:#4a5263}.gc-dtext{white-space:pre-wrap;margin:6px 0}
 .gc-note{font-size:.85em;color:#8a5a00}.gc-acts{margin:4px 0 0}
 .gc-chips{display:flex;gap:8px;overflow-x:auto;padding:6px 14px}.gc-chips button{flex:none;border:1px solid var(--accent);color:var(--accent);background:#fff;border-radius:999px;padding:7px 12px;font:inherit;font-size:.9em;cursor:pointer}
-.gc-form{display:flex;gap:8px;padding:8px 14px 4px;align-items:flex-end}.gc-form textarea{flex:1;font:inherit;font-size:16px;border:1px solid #9aa4b5;border-radius:12px;padding:10px;resize:none}.gc-form .ez-big{width:auto;margin:0;padding:12px 18px}
+.gc-form{display:flex;gap:8px;padding:8px 14px 4px;align-items:flex-end}.gc-form textarea{flex:1;min-width:0;font:inherit;font-size:16px;border:1px solid #9aa4b5;border-radius:12px;padding:10px;resize:none}.gc-form .ez-big{width:auto;margin:0;padding:12px 18px}
 .gc-fine{font-size:.75em;color:#5b6474;margin:0;padding:0 14px calc(8px + env(safe-area-inset-bottom))}
 .gchat-open{display:block;width:100%;text-align:left;border:2px solid var(--accent);border-radius:14px;background:#fff;padding:13px 16px;font:inherit;color:#5b6474;cursor:pointer;margin:6px 0 4px}.gchat-open b{color:var(--accent)}
-body:not(.easy) .gchat-btn{display:none}
+@media (max-width:480px) {
+  body:not(.easy) .top:has(.gchat-btn:not([hidden])) { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px }
+  body:not(.easy) .top:has(.gchat-btn:not([hidden])) .brand { grid-column:span 2 }
+  .top .brand>div { min-width:0 }
+  .top .prog { justify-self:end }
+}
 .ez-soon{background:#f3f6fb;border:1px dashed #b8c2d3;border-radius:14px;padding:12px 16px}
 .ez-soon p{margin:0 0 6px;color:#4a5263}.ez-soon ul{margin:0;padding-left:18px;color:#4a5263}.ez-soon li{margin:4px 0}
 .ez-sum{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:.92em;margin:10px 0 4px}
@@ -380,8 +385,8 @@ body:not(.easy) .gchat-btn{display:none}
   <div class="gc-top"><b>Grace</b><span>AI assistant · made-up files · you decide</span><button class="ez-small" id="gchat-close">Close</button></div>
   <div class="gc-log" id="gchat-log" aria-live="polite"></div>
   <div class="gc-chips" id="gchat-chips"></div>
-  <form class="gc-form" id="gchat-form"><textarea id="gchat-in" rows="2" maxlength="1200" placeholder="Ask anything, or tell Grace what to change"></textarea><button class="ez-big ez-go" id="gchat-send" type="submit">Send</button></form>
-  <p class="gc-fine">Your question, the made-up files and your decisions go to the AI model. Every quote and change is checked before you see it. Your own uploaded files are not sent.</p>
+  <form class="gc-form" id="gchat-form"><textarea id="gchat-in" rows="2" maxlength="1200" aria-label="Message Grace" placeholder="Ask a question or tell Grace what to change"></textarea><button class="ez-big ez-go" id="gchat-send" type="submit">Send</button></form>
+  <p class="gc-fine" id="gchat-privacy"></p>
 </div>
 
 <div class="app" id="app" data-view="grace">
@@ -469,8 +474,10 @@ const UPLOAD = () => ({ pdf: pdfReader });
 const LIVE = __LIVE__;
 const LOCAL_MODEL = __LOCAL_MODEL__;
 const MODEL_READ = __MODEL_READ__;
+const FIXTURE_ONLY = __FIXTURE_ONLY__;
 // On the hosted link with the GPU worker, questions and chosen file text travel through Railway to XIO's RTX 4090.
 const ROUTE = "through Railway, the service that hosts this link, to an RTX 4090 graphics card that XIO AI runs";
+const FIXTURE_DISCLOSURE = "Your messages and the fictional case context go through Railway to XIO AI’s 4090. Uploaded files stay in your browser. Use the sample files for chat and keep client details out of your messages.";
 const VOICE = __VOICE__;
 const CLIPS = false && __CLIPS__; // recorded voice: off for this buyer (Dec 28 review); kept for a sales demo
 const NET = LIVE || VOICE || MODE === "server";
@@ -485,6 +492,12 @@ let chatModel = null, readModel = null;
 const log = [];
 
 const $ = (id) => document.getElementById(id);
+function mapleFixtureVersion() {
+  if (Object.keys(imported).length) return null;
+  const isRevised = docs[0].text === REVISED_SAMPLE;
+  const matches = docs.every((doc, index) => doc.text === (index === 0 && isRevised ? REVISED_SAMPLE : ORIGINAL_DOCS[index].text));
+  return matches ? (isRevised ? "revised" : "original") : null;
+}
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const typeOf = (key) => FACT_TYPES.find((t) => t.key === key.split(":")[0]);
 const origTitle = (id) => docTitle(ORIGINAL_DOCS.find((d) => d.id === id));
@@ -573,7 +586,7 @@ function hitsByLine(docId) {
 }
 function docStatus() {
   if (editing) return "Change any figure. Grace checks all five documents again as you type.";
-  if (imported[currentDoc]) return `Showing your file ${imported[currentDoc]}. ${LIVE ? "Its text is sent only when you ask Grace an open question." : "It stays in this browser."}`;
+  if (imported[currentDoc]) return `Showing your file ${imported[currentDoc]}. ${LIVE && !FIXTURE_ONLY ? "Its text is sent only when you ask Grace an open question." : "It stays in this browser."}`;
   return "Highlighted lines disagree with another document. Tap a number to review it, or drop your own file here.";
 }
 function renderDoc(focusLine) {
@@ -721,6 +734,7 @@ async function graceAsk(text) {
   }
   if (/^how (does|do) (grace|it|this|you) work\b|where (do|does|would) (my|our|the|your) (documents?|files?|data) go|\b(on.?prem(ise)?s?|security|privacy|confidential(ity)?)\b/i.test(t)) {
     setMode(true); ezSrc = null; ezCheck = false; ezRulesEdit = null; ezCompare = null; ezBlind = null; ezHow = true; renderEasy();
+    if (FIXTURE_ONLY && LIVE) return graceSay({ text: "I opened How Grace works. The built-in checks run in your browser. " + FIXTURE_DISCLOSURE });
     return graceSay({ text: `I opened How Grace works. ${LOCAL_MODEL ? "The built-in checks run in your browser. Open questions and file text you choose to send to the local AI are processed on this demo machine." : `The built-in checks run in your browser. ${LIVE ? "Open questions, selected document text and recent review context go " + (MODEL_READ && !LOCAL_MODEL ? ROUTE : "through this hosted service to the configured AI model") + "." : "Nothing is uploaded for the checks."} ${MODEL_READ ? "You can also choose to send a separate document’s extracted text to the RTX 4090." : ""}`} A private version would run on a computer in your office, so documents never leave your network.` });
   }
   if (/\b(deadlines?|key dates?|calendar|docket|outside occupancy|notice (date|deadline)|when (can|could|do|does|must) (buyers?|purchasers?|the developer))\b/i.test(t)) {
@@ -742,11 +756,13 @@ async function graceAsk(text) {
   if (a.kind === "wrapup") a.exports = unlocked();
   if (a.kind === "fallback" && !LIVE) a.text += " You can also edit a document or drop in your own file, and I'll check it again.";
   const local = ["step", "wrapup", "status", "client", "letter", "trap", "legal", "advice"].includes(a.kind);
-  if (!LIVE || local) return graceSay(a);
+  const fixtureVersion = FIXTURE_ONLY ? mapleFixtureVersion() : null;
+  if (!LIVE || local || (FIXTURE_ONLY && !fixtureVersion)) return graceSay(a);
   chatModel ||= "configured model (answer not yet received)";
   const wait_ = bubble("g", "<span class='muted'>Reading the documents…</span>");
   try {
-    const body = await requestModel("/api/grace", { question: t, docs, decisions, history: history.slice(-6) }, () => { wait_.textContent = "Grace is preparing the private AI model and reading the documents…"; });
+    const context = FIXTURE_ONLY ? { fixtureVersion } : { docs, decisions };
+    const body = await requestModel("/api/grace", { question: t, ...context, history: history.slice(-6) }, () => { wait_.textContent = "Grace is preparing the AI model and reading the documents…"; });
     wait_.remove();
     chatModel = body.model || chatModel;
     history.push({ q: t, a: body.answer });
@@ -1030,6 +1046,7 @@ function chatScreen() {
     if (ezDesk.view === "unit") { const x = deskClosings().items.find((y) => y.unit === ezDesk.unit); return x ? `Lakeshore Commons Unit ${x.unit} closing file (${x.buyer}), ${x.bad ? x.checks.filter((k) => !k.ok).map((k) => k.label).join("; ") + " failing" : "all checks pass"}` : "the closing files"; }
     return { closings: "the month-end closing board for Lakeshore Commons", conflict: "the conflict search on the new Harbour View Retail Ltd. matter", inbox: "the overnight mail" }[ezDesk.view] || "the desk";
   }
+  if (FIXTURE_ONLY) return document.body.classList.contains("easy") && easyIdx < 0 && !ezCompare ? "the firm's desk (home screen)" : "the Maple Ridge Towers review";
   if (ezCompare) return "the amended Maple Ridge Towers disclosure statement, compared with the version buyers have";
   const n = result.findings.length;
   if (easyIdx >= 0 && easyIdx < n) { const f = easyItems()[easyIdx]; return `Maple Ridge Towers problem ${easyIdx + 1} of ${n}: ${f.label}`; }
@@ -1040,7 +1057,7 @@ function chatState() {
   const c = deskClosings(), parts = [];
   for (const x of c.items) { const call = deskCalls["unit:" + x.unit]; if (call) parts.push(`Unit ${x.unit}: ${UNIT_CALLS[call]}`); if (x.edited.length) parts.push(`Unit ${x.unit}: the lawyer applied changes to the ${x.edited.map((k) => FD_DOC_TITLES[k]).join(" and ")}`); }
   if (deskCalls.conflict) parts.push(`New matter: ${CONFLICT_CALLS[deskCalls.conflict]}`);
-  const nd = Object.keys(decisions).length; if (nd) parts.push(`Maple Ridge: ${nd} of ${result.findings.length} problems decided`);
+  const nd = Object.keys(decisions).length; if (!FIXTURE_ONLY && nd) parts.push(`Maple Ridge: ${nd} of ${result.findings.length} problems decided`);
   return parts.join("; ");
 }
 function chatChips() {
@@ -1048,7 +1065,7 @@ function chatChips() {
   if (ezDesk && ezDesk.view === "conflict") return ["Why is Northgate flagged?", "Is Harbourview Retail the same company?", "Draft a consent letter outline for the two clients"];
   if (ezDesk && ezDesk.view === "inbox") return ["Which email needs an answer today?", "Draft a reply to Ferncliff Trust about Unit 1510"];
   if (ezDesk) return ["Which closing is most at risk?", "Fix every statement of adjustments that's wrong", "What's due today?"];
-  if (easyIdx >= 0 && easyIdx < result.findings.length) return ["Explain this problem in one line", "Change the disclosure statement to match the declaration"];
+  if (easyIdx >= 0 && easyIdx < result.findings.length && (!FIXTURE_ONLY || mapleFixtureVersion())) return ["Explain a problem in the Maple Ridge sample", "Change the disclosure statement to match the declaration"];
   return ["What needs me first today?", "Which closing is most at risk?", "Any conflicts with the new matter?"];
 }
 function chatOpenNow() { chatOpen = true; $("gchat").hidden = false; document.body.classList.add("chatting"); renderChat(); setTimeout(() => { try { $("gchat-in").focus(); } catch {} }, 50); }
@@ -1058,7 +1075,8 @@ function redlineLine(a, b) { return redline(wordDiff(a, b)); }
 function renderChat() {
   if (!chatOpen) return;
   const log = $("gchat-log");
-  const hello = `<div class="gc-g"><p>I've read the closing files, the overnight mail, the firm's matters and the Maple Ridge package. Tell me what you need, or ask me to change a document. I'll show you the change before anything is applied.</p></div>`;
+  const scope = FIXTURE_ONLY && !mapleFixtureVersion() ? "<p>Chat is using the original Maple Ridge sample. Your local review stays in this browser.</p>" : "";
+  const hello = `<div class="gc-g"><p>I've read the closing files, the overnight mail, the firm's matters and the Maple Ridge package. Tell me what you need, or ask me to change a document. I'll show you the change before anything is applied.</p>${scope}</div>`;
   log.innerHTML = hello + chatLog.map((m, i) => {
     const q = `<div class="gc-me">${esc(m.q)}</div>`;
     if (m.pending) return q + `<div class="gc-g gc-wait"><p>Grace is reading the files…</p></div>`;
@@ -1083,12 +1101,16 @@ function renderChat() {
 async function chatSend(text) {
   const q = String(text || "").trim().slice(0, 1200);
   if (!q || chatBusy) return;
-  const entry = { q, pending: true }; chatLog.push(entry); chatBusy = true; $("gchat-in").value = ""; renderChat();
+  const fixtureVersion = FIXTURE_ONLY ? mapleFixtureVersion() : null;
+  const entry = { q, pending: true, mapleSnapshot: fixtureVersion ? docs : null };
+  chatLog.push(entry); chatBusy = true; $("gchat-in").value = ""; renderChat();
   try {
     const history = chatLog.filter((m) => m.a).slice(-8).map((m) => ({ q: m.q, a: m.a.answer }));
-    const res = await fetch("/api/desk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question: q, now: DESK_NOW.toISOString(), overrides: deskOverrides, docs, screen: chatScreen(), state: chatState(), history }) });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(body.error || "the AI model was unavailable");
+    const context = FIXTURE_ONLY ? { fixtureVersion: fixtureVersion || "original" } : { docs };
+    const body = await requestModel("/api/desk", {
+      question: q, now: DESK_NOW.toISOString(), overrides: deskOverrides, ...context,
+      screen: chatScreen(), state: chatState(), history,
+    });
     entry.a = { answer: String(body.answer || ""), cites: body.cites || [], dropped: body.dropped || [], edits: body.edits || [], editsDropped: body.editsDropped || [], draft: body.draft || "", open: body.open || "" };
     entry.applied = {};
     log_("grace.chat", { reason: `${q.slice(0, 80)} (${entry.a.cites.length} quotes checked, ${entry.a.edits.length} changes proposed)` });
@@ -1112,9 +1134,14 @@ function chatApply(i, j) {
     msg = `Applied. I checked Unit ${unit} again: ${y.bad ? `${y.bad} ${y.bad === 1 ? "check still fails" : "checks still fail"} (${y.checks.filter((k) => !k.ok).map((k) => k.label.toLowerCase()).join("; ")}).` : "all 5 checks pass now."}`;
   } else if (docs.some((d) => d.id === e.doc_id)) {
     const d = docs.find((z) => z.id === e.doc_id), next = swap(d.text);
+    if (FIXTURE_ONLY && (imported[d.id] || m.mapleSnapshot?.find((z) => z.id === d.id)?.text !== d.text)) {
+      m.applied[j] = "Open the matching Maple Ridge sample before applying a chat suggestion.";
+      return renderChat();
+    }
     if (next == null) { m.applied[j] = "Not applied: that line has changed since Grace proposed this."; return renderChat(); }
     const before = result.findings.length;
     docs = docs.map((z) => (z.id === e.doc_id ? { ...z, text: next } : z)); run("Grace applied a change the lawyer accepted");
+    if (m.mapleSnapshot) m.mapleSnapshot = m.mapleSnapshot.map((z) => z.id === e.doc_id ? { ...z, text: next } : z);
     msg = `Applied. I checked all five Maple Ridge documents again: ${result.findings.length} ${result.findings.length === 1 ? "place disagrees" : "places disagree"} (was ${before}).`;
   } else { m.applied[j] = "Not applied: Grace can't change that document."; return renderChat(); }
   m.applied[j] = msg;
@@ -1123,6 +1150,7 @@ function chatApply(i, j) {
 }
 function chatNavigate(o) {
   chatClose();
+  setMode(true);
   if (o === "closings") return deskOpen("closings");
   if (o === "conflict") return deskOpen("conflict");
   if (o === "inbox") return deskOpen("inbox");
@@ -1131,6 +1159,7 @@ function chatNavigate(o) {
   ezDesk = null; easyIdx = -1; return renderEasy();
 }
 if (CHAT) {
+  $("gchat-privacy").textContent = FIXTURE_ONLY ? FIXTURE_DISCLOSURE : "Your messages, recent chat and review context go to the AI model. Use the sample files for chat.";
   $("chat-btn").hidden = false;
   $("chat-btn").onclick = () => (chatOpen ? chatClose() : chatOpenNow());
   $("gchat-close").onclick = chatClose;
@@ -1420,7 +1449,7 @@ function renderRulesEdit() {
     return `<div class="ez-edit">${inner}<button class="ez-small" data-ez="rule-del" data-id="${r.id}">Remove</button></div></div>`;
   };
   return `<h2>Change your firm's checklist</h2>
-    <p class="muted">Change a number or the wording, then press Save. I'll check all five documents again. Changes stay in this browser tab${LIVE ? " unless you send them with a live question" : ""}.</p>
+    <p class="muted">Change a number or the wording, then press Save. I'll check all five documents again. Changes stay in this browser tab${LIVE && !FIXTURE_ONLY ? " unless you send them with a live question" : ""}.</p>
     ${d.map(row).join("") || `<p>No rules yet.</p>`}
     <div class="ez-edit"><label for="rule-new-words">Add a rule: a document must say certain words</label>
       <div class="row"><select id="rule-new-doc" aria-label="Which document">${ORIGINAL_DOCS.map((x) => `<option value="${esc(x.id)}">${esc(docName(x.id))}</option>`).join("")}</select></div>
@@ -1535,8 +1564,8 @@ function renderHow() {
     <p class="muted">These are counts from this session, not estimates of time saved.</p>
     <h2>Where your documents go</h2>
     <div class="ez-sec"><h3>On this link</h3><ul>
-      <li>The built-in checks run in your web browser. ${net ? `${LIVE ? "Open questions, selected document text, recent chat and review calls go " + (MODEL_READ && !LOCAL_MODEL ? ROUTE : "to the configured AI model") + ". " : ""}${VOICE ? "Read-aloud sends the words on screen to a voice service. " : ""}${MODEL_READ ? "You can also explicitly send a separate document’s extracted text to the RTX 4090." : "Files checked on their own stay in your browser."}` : "The page's own security settings stop it from sending anything anywhere."}</li>
-      <li>${MODEL_READ ? `A file you open is read in the browser. Choosing the AI reader sends its text ${LOCAL_MODEL ? "to this demo machine" : ROUTE}.` : LIVE ? "A file you open is read in the browser; selected text is sent to the AI service only if included in a live question." : "A file you open is read in this browser and never uploaded."}</li>
+      <li>The built-in checks run in your web browser. ${LIVE && FIXTURE_ONLY ? FIXTURE_DISCLOSURE : net ? `${LIVE ? "Open questions, selected document text, recent chat and review calls go " + (MODEL_READ && !LOCAL_MODEL ? ROUTE : "to the configured AI model") + ". " : ""}${VOICE ? "Read-aloud sends the words on screen to a voice service. " : ""}${MODEL_READ ? "You can also explicitly send a separate document’s extracted text to the RTX 4090." : "Files checked on their own stay in your browser."}` : "The page's own security settings stop it from sending anything anywhere."}</li>
+      ${!FIXTURE_ONLY ? `<li>${MODEL_READ ? `A file you open is read in the browser. Choosing the AI reader sends its text ${LOCAL_MODEL ? "to this demo machine" : ROUTE}.` : LIVE ? "A file you open is read in the browser; selected text is sent to the AI service only if included in a live question." : "A file you open is read in this browser and never uploaded."}</li>` : ""}
       <li>No sign-in and no tracking. When you close the tab, everything here is gone unless you downloaded it.</li>
       <li>The five documents are made up for this demonstration.</li></ul></div>
     <div class="ez-sec"><h3>In a private version for your firm (proposed)</h3><ul>
@@ -1851,7 +1880,7 @@ function screenWords() {
   if (ezOwn) { const r = ezOwn.res; if (!r) return `Try one of your own documents. Open a ${PDF_OK ? "PDF, Word" : "Word"} or text file. I read it in your browser and show exactly which figures I found and which I didn't.`; return `In ${ezOwn.name} I found ${r.figures} figures. ${r.found.map((g) => `${g.label}: ${g.items.map((x) => x.display).join(", ")}.`).join(" ")} ${r.findings.length ? `${r.findings.length} to look at.` : ""} Not found: ${r.missing.join(", ")}. Not found means not checked.`; }
   if (ezDates) { const kd = keyDates(docs); return `Key dates and deadlines, counted from the package's own dates. ${kd.items.map((x) => `${displayValue("date", x.date)}: ${x.label}.`).join(" ")} ${kd.warnings.map((w) => w.text).join(" ")}`; }
   if (ezRecord) { const r = aiUseRecord(recordCtx()); return `${r.title}. ${r.sections.map((x) => `${x.h}. ${x.p.join(" ")}`).join(" ")}`; }
-  if (ezHow) return `How I work. I'm one assistant directing five checks: whether the documents agree, your firm's checklist, defined terms and schedules, your earlier projects, and revised versions. Each writes what it finds to one record for this matter. In this review: ${result.findings.length} disagreements, ${(result.checklist || []).filter((c) => c.status !== "met").length} checklist rules not met, and ${((result.terms || {}).items || []).length} drafting slips. Built-in checks run in your browser. ${LIVE ? `A live question sends selected document text and review context ${LOCAL_MODEL ? "to the local AI model" : (MODEL_READ ? ROUTE : "through this hosted service to the AI model")}.` : "Nothing is uploaded for the checks."} ${MODEL_READ ? "You can also explicitly ask the RTX 4090 model to read a separate file." : ""} A private version would run on a computer in your office.`;
+  if (ezHow) return `How I work. I'm one assistant directing five checks: whether the documents agree, your firm's checklist, defined terms and schedules, your earlier projects, and revised versions. Each writes what it finds to one record for this matter. In this review: ${result.findings.length} disagreements, ${(result.checklist || []).filter((c) => c.status !== "met").length} checklist rules not met, and ${((result.terms || {}).items || []).length} drafting slips. Built-in checks run in your browser. ${LIVE && FIXTURE_ONLY ? FIXTURE_DISCLOSURE : LIVE ? `A live question sends selected document text and review context ${LOCAL_MODEL ? "to the local AI model" : (MODEL_READ ? ROUTE : "through this hosted service to the AI model")}.` : "Nothing is uploaded for the checks."} ${MODEL_READ ? "You can also explicitly ask the RTX 4090 model to read a separate file." : ""} A private version would run on a computer in your office.`;
   if (ezBlind) { const b = ezBlind; if (b.stage === "intro") return "Test me blind. First I check a clean copy of the package, which should come back with nothing. Then the page hides mistakes at random, and I check it again without being told where."; if (b.stage === "found") return `The clean copy: ${b.clean.findings.length ? b.clean.findings.length + " found" : "nothing found"}. With ${b.n} hidden, I found ${b.res.findings.length}. ${byPriority(b.res.findings).map((f) => f.summary).join(" ")}`; return `Caught ${b.score.caught} of ${b.score.total}, with ${b.score.extra.length} false alarms. ${b.score.rows.map((r) => `${r.label} was changed from ${r.from} to ${r.to} in the ${shortName(r.docTitle)}. ${r.caught ? "Caught." : "Missed."}`).join(" ")}`; }
   if (ezCheck) return `Here is how you can check my work. Every problem shows the documents' own words, and you can open each document at that sentence. I don't make up quotes: if a sentence isn't in the document word for word, I throw it out. I list everything I compared, not only the problems. I don't check whether the law is still current, or anything outside these five documents. And every step is recorded.`;
   if (easyIdx < 0) return `I read the five documents in the Maple Ridge Towers disclosure package. I found ${n} places where they don't agree with each other. I'll show you each one, and you decide what to do about it.`;
@@ -2040,7 +2069,7 @@ function renderEasy() {
         <li>Your real mailbox and matter list, connected with the firm's permission</li>
         <li>Lender files: the commitment checked against the charge and the security</li>
         <li>Every matter's deadlines in one calendar</li></ul></div>
-      <p class="muted" style="margin-top:18px">Every document here is made up (about ${(Math.round(packageWords() / 500) * 500).toLocaleString("en-CA")} words, written to read like a real package). ${CHAT ? "The checks run in this page. What you type to Grace goes to the AI model with these made-up files; a file of your own that you open stays in this page." : "Nothing you type or open here leaves this page."}</p>
+      <p class="muted" style="margin-top:18px">Every sample document is made up. ${LIVE && FIXTURE_ONLY ? FIXTURE_DISCLOSURE : LIVE ? "Open questions and their document context go to the AI model." : "The checks and opened files stay in your browser."}</p>
       <details class="ez-more"><summary>More</summary><p><button class="ez-small" data-ez="next">Check only the whole package for disagreements (${n})</button><button class="ez-small" data-ez="how">How Grace works, and how to check her</button><button class="ez-small" data-ez="blind">Test Grace blind</button><button class="ez-small" data-ez="own">Read one of your own documents, in this browser only</button>${SHAREABLE ? `<button class="ez-small" data-ez="share">Send this to a colleague</button>` : ""}</p></details>
       <p class="muted" id="ez-share-box"></p>
       <p class="muted" style="margin-top:28px;border-top:1px solid var(--line);padding-top:14px">Made by XIO AI Inc., Toronto. Grace is software, not a person.</p>`;
@@ -2119,7 +2148,9 @@ function renderEasy() {
   if (readOn) readScreen();
 }
 const SHAREABLE = /^https?:$/.test(location.protocol) && MODE === "hosted";
-const SHARE_TEXT = "A short demo: Grace checks an amended condo disclosure statement change by change, quotes both versions, and checks the whole package again for a lawyer to decide. Made-up documents. Nothing you type or open leaves the page.";
+const SHARE_TEXT = CHAT
+  ? "Try Ask Grace on fictional condo files. You can review a redline, check the result, and draft a note for review. Use the sample files for chat."
+  : "A short demo: Grace checks an amended condo disclosure statement change by change, quotes both versions, and checks the whole package again for a lawyer to decide. The documents are fictional.";
 async function shareLink() {
   const url = location.origin + "/";
   if (navigator.share) { try { await navigator.share({ title: "Grace: condo document check (demo)", text: SHARE_TEXT, url }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
@@ -2290,7 +2321,7 @@ $("mode-btn").onclick = () => { if (ezTrick) trickRestore(); ezSrc = null; ezChe
 $("limit-grace").textContent = LIVE
   ? "On this link an AI model writes Grace's answers to open questions; separate code checks every quote word for word before it is shown. She can still word an explanation imperfectly, so the quotes and the lawyer's own reading are what count."
   : "On this link Grace is guided: she answers a set range of questions from the checker's verified findings, and doesn't browse or remember past visits. In the private version a local AI model answers open questions, with every quote checked the same way.";
-$("limit-net").textContent = NET
+$("limit-net").textContent = LIVE && FIXTURE_ONLY ? FIXTURE_DISCLOSURE : NET
   ? "This page talks only to its own server. " + (LIVE ? "Open questions, selected document text and recent review context are sent " + (MODEL_READ && !LOCAL_MODEL ? ROUTE : "to the configured AI model") + ". " : "") + (MODEL_READ ? `Choosing the AI reader for one of your own files sends its text ${LOCAL_MODEL ? "to this demo machine" : "the same way"}. On this demo link, use a public or made-up document, not a client file. ` : "") + (VOICE ? "Voice sends words on screen to a voice service." : "")
   : "This page is blocked from sending anything anywhere. Edits and files you drop in are read in your browser and never leave it.";
 if (MODE === "server") { $("sub").textContent = "AI, not a person. Runs on this computer."; fetch("/api/status").then((r) => r.json()).then((st) => { $("sub").textContent = st.ready ? `AI, not a person. Runs on this computer with ${st.model}.` : `AI, not a person. Runs on this computer. The AI model isn't ready: ${st.why}.`; }).catch(() => {}); }

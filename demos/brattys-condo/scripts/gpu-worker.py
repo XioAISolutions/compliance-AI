@@ -73,7 +73,7 @@ def run(args):
             pulse = threading.Thread(target=heartbeat, args=(args.host, broker_token, claim, stop), daemon=True)
             pulse.start()
             try:
-                route = {"grace": "/api/grace", "read": "/api/read"}[work["kind"]]
+                route = {"grace": "/api/grace", "desk": "/api/desk", "read": "/api/read"}[work["kind"]]
                 status, answer = request(f"{args.local}{route}", local_token, work["payload"], timeout=450)
                 if status != 200 or not isinstance(answer, dict):
                     raise RuntimeError("local model unavailable")

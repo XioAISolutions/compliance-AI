@@ -4,7 +4,9 @@ import { once } from "node:events";
 import { createServer } from "node:net";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 import { createGpuBroker } from "../engine/gpu-broker.mjs";
+import { loadPackage } from "../engine/load.mjs";
 
 const TOKEN = "test-token-not-a-secret";
 const AUTH = { authorization: `Bearer ${TOKEN}` };
@@ -47,7 +49,7 @@ async function hosted(token, run, extra = { GRACE_LINK_SENDS: "1" }) {
   await new Promise((resolve) => socket.listen(0, "127.0.0.1", resolve));
   const port = socket.address().port;
   await new Promise((resolve) => socket.close(resolve));
-  const child = spawn(process.execPath, ["hosted.mjs"], { cwd: new URL("..", import.meta.url), env: { ...process.env, PORT: String(port), GRACE_GPU_BROKER_TOKEN: token, GRACE_DESK_LOCAL: "0", ANTHROPIC_API_KEY: "", ELEVENLABS_API_KEY: "", GRACE_LINK_SENDS: "", ...extra }, stdio: "ignore" });
+  const child = spawn(process.execPath, ["hosted.mjs"], { cwd: new URL("..", import.meta.url), env: { ...process.env, PORT: String(port), GRACE_GPU_BROKER_TOKEN: token, GRACE_DESK_LOCAL: "0", ANTHROPIC_API_KEY: "", ELEVENLABS_API_KEY: "", GRACE_LINK_SENDS: "", GRACE_PUBLIC_FIXTURES_ONLY: "", ...extra }, stdio: "ignore" });
   const base = `http://127.0.0.1:${port}`;
   async function post(path, body, headers = {}) {
     const r = await fetch(base + path, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
@@ -82,6 +84,14 @@ test("the public link sends nothing by default, even with a GPU token set", () =
   assert.match(page, /connect-src 'none'/);
   assert.equal((await post("/api/gpu/work", {}, AUTH)).status, 404);
 }, {}));
+
+test("the sends switch disables GPU chat even when public fixtures and a token are configured", () => hosted(TOKEN, async (base, post) => {
+  const page = await fetch(base);
+  assert.match(page.headers.get("content-security-policy"), /connect-src 'none'/);
+  assert.equal((await page.text()).match(/const CHAT = (true|false)/)?.[1], "false");
+  assert.equal((await post("/api/desk", QUESTION)).status, 404);
+  assert.equal((await post("/api/gpu/work", {}, AUTH)).status, 404);
+}, { GRACE_LINK_SENDS: "0", GRACE_PUBLIC_FIXTURES_ONLY: "1" }));
 
 test("hosted GPU endpoints authenticate, validate and return checked results", () => hosted(TOKEN, async (base, post) => {
   const page = await fetch(base).then((r) => r.text());
@@ -133,3 +143,53 @@ test("hosted GPU endpoints authenticate, validate and return checked results", (
   assert.equal(read.accepted, 0);
   assert.equal(read.rechecked, true);
 }));
+
+test("public GPU desk checks edits and keeps uploaded review text out of both queues", () => hosted(TOKEN, async (base, post) => {
+  const page = await fetch(base).then((r) => r.text());
+  assert.equal(page.match(/const CHAT = (true|false)/)?.[1], "true");
+  assert.equal(page.match(/const MODEL_READ = (true|false)/)?.[1], "false");
+  const marker = "PRIVATE-UPLOADED-TEXT-FIXTURE-4816";
+  assert.equal((await post("/api/read", { text: marker })).status, 404);
+
+  const originals = loadPackage(fileURLToPath(new URL("../docs/maple-ridge/", import.meta.url)));
+  const docs = originals.map((doc) => ({ ...doc, text: marker }));
+  const worker = post("/api/gpu/work", {}, AUTH);
+  await sleep(100);
+  const queued = await post("/api/desk", { question: "Fix the statement for Unit 807", docs });
+  assert.equal(queued.status, 202);
+  const work = (await worker).body;
+  assert.equal(work.job, queued.body.id);
+  assert.equal(work.kind, "desk");
+  assert(!JSON.stringify(work.payload).includes(marker));
+  assert.equal(work.payload.mapleDocs[0].text, originals[0].text);
+
+  const sale = { doc_id: "lc-807-soa", line: 3, find: "Sale price: $698,900.", replace: "Sale price: $689,900." };
+  const balance = { doc_id: "lc-807-soa", line: 6, find: "Balance due on closing: $564,832.40.", replace: "Balance due on closing: $555,832.40." };
+  const quote = { doc_id: "lc-807-aps", quote: "1.1 The Purchase Price is $689,900." };
+  const body = {
+    answer: "I found two corrections.",
+    cites: [quote, { ...quote, quote: "Fictitious quote not in the agreement" }],
+    edits: [sale, balance, { ...sale, find: "Fictitious line not in the statement" }],
+    draft: "Please see our proposed corrections.",
+    open: "unit:807",
+    model: "qwen3.8:27b",
+  };
+  const result = { job: work.job, claim: work.claim, reply: { status: 200, body } };
+  assert.equal((await post("/api/gpu/result", result)).status, 401);
+  assert.equal((await post("/api/gpu/result", result, AUTH)).status, 200);
+  const checked = await post("/api/grace/result", { id: queued.body.id });
+  assert.equal(checked.status, 200);
+  assert.deepEqual(checked.body.cites.map((cite) => cite.quote), [quote.quote]);
+  assert.deepEqual(checked.body.edits.map((edit) => edit.replace), [sale.replace, balance.replace]);
+  assert.equal(checked.body.dropped.length, 1);
+  assert.equal(checked.body.editsDropped.length, 1);
+  assert.equal(checked.body.draft, body.draft);
+  assert.equal(checked.body.open, "unit:807");
+
+  const legacy = await post("/api/grace", { ...QUESTION, docs });
+  assert.equal(legacy.status, 202);
+  const legacyWork = (await post("/api/gpu/work", {}, AUTH)).body;
+  assert.equal(legacyWork.kind, "grace");
+  assert(!JSON.stringify(legacyWork.payload).includes(marker));
+  assert.equal(legacyWork.payload.docs[0].text, originals[0].text);
+}, { GRACE_LINK_SENDS: "1", GRACE_PUBLIC_FIXTURES_ONLY: "1" }));

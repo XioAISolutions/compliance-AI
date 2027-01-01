@@ -1,41 +1,67 @@
 // Hosted version for sharing a link (e.g. on Railway).
-// The built-in checks run in the visitor's browser. Optional services switch on
-// only when their key is set in the service's environment (never in the code):
-//   ANTHROPIC_API_KEY  -> Grace answers any question with a live model; the server
-//                         checks every quote word for word before it is shown.
-//   GRACE_GPU_BROKER_TOKEN -> a private GPU worker answers live questions.
-//   ELEVENLABS_API_KEY -> Grace can read her answers aloud.
-// Without them the page is fully static and blocked from making any request.
-// The private GPU can also read explicitly submitted text. Jobs are held briefly in memory.
+// Built-in checks run in the visitor's browser. The public fixtures mode sends
+// questions and fictional documents to XIO's authenticated private GPU worker.
+// Other installations opt in to hosted model, GPU document reading, or voice
+// features with GRACE_LINK_SENDS and their corresponding service credentials.
 import { createServer } from "node:http";
 import { readFileSync, readdirSync } from "node:fs";
 import { timingSafeEqual } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import { render } from "./scripts/render.mjs";
 import { loadPackage } from "./engine/load.mjs";
-import { runCheck, readOwnDocument, verifyFact } from "./engine/engine.mjs";
+import { runCheck, readOwnDocument } from "./engine/engine.mjs";
 import { extractWithModel } from "./engine/llm-extract.mjs";
 import { withDeskLease, DESK_MODEL, DESK_OLLAMA } from "./engine/desk-lease.mjs";
 import { askLive, askLocal, cleanDocs, checkQuotes, LIVE_MODEL } from "./engine/live.mjs";
 import { createGpuBroker } from "./engine/gpu-broker.mjs";
-import { askDesk } from "./engine/desk-chat.mjs";
+import { askDesk, askDeskLocal, checkDeskReply } from "./engine/desk-chat.mjs";
 import { fdDeskDocs } from "./engine/firmdesk.mjs";
 
 const PORT = Number(process.env.PORT || 8080);
 const LOCAL = process.env.GRACE_DESK_LOCAL === "1";
-// The public demo link sends nothing anywhere (Dec 28 review): what a visitor types or opens stays in their browser.
-// The 4090 route is for the firm's own office install (GRACE_DESK_LOCAL=1 on the firm's machine, or server.mjs).
-// On this link the model, GPU and voice routes stay off even if their keys are set, unless GRACE_LINK_SENDS=1.
+const FIXTURES_ONLY = !LOCAL && process.env.GRACE_PUBLIC_FIXTURES_ONLY === "1";
 const LINK_SENDS = process.env.GRACE_LINK_SENDS === "1";
-const ANTHROPIC = !LOCAL && LINK_SENDS && Boolean(process.env.ANTHROPIC_API_KEY);
+const ANTHROPIC = !LOCAL && !FIXTURES_ONLY && LINK_SENDS && Boolean(process.env.ANTHROPIC_API_KEY);
 const GPU = !LOCAL && LINK_SENDS && Boolean(process.env.GRACE_GPU_BROKER_TOKEN?.trim());
+const MODEL_READ = LOCAL || (GPU && !FIXTURES_ONLY);
 const LIVE = LOCAL || ANTHROPIC || GPU;
-const VOICE = LINK_SENDS && Boolean(process.env.ELEVENLABS_API_KEY);
+const CHAT = ANTHROPIC || (FIXTURES_ONLY && GPU);
+const VOICE = !FIXTURES_ONLY && LINK_SENDS && Boolean(process.env.ELEVENLABS_API_KEY);
 const VOICE_ID = process.env.ELEVENLABS_VOICE_ID || "JBFqnCBsd6RMkjVDRZzb";
 const VOICE_MODEL = process.env.ELEVENLABS_MODEL || "eleven_flash_v2_5";
 const ORIGINALS = loadPackage(new URL("./docs/maple-ridge", import.meta.url).pathname);
+const REVISED_DISCLOSURE = "01-disclosure-statement";
+const REVISED = ORIGINALS.map((doc) => doc.id === REVISED_DISCLOSURE
+  ? { ...doc, text: readFileSync(new URL(`./docs/revisions/${REVISED_DISCLOSURE}-revised.md`, import.meta.url), "utf8") }
+  : doc);
+const MAPLE_TITLES = { "01-disclosure-statement": "disclosure statement", "02-declaration": "declaration", "03-budget-statement": "budget statement", "04-agreement-of-purchase-and-sale": "agreement of purchase and sale", "05-tarion-addendum": "Tarion addendum" };
 const client = ANTHROPIC ? new Anthropic({ timeout: 45_000, maxRetries: 1 }) : null;
 const gpu = GPU ? createGpuBroker(process.env.GRACE_GPU_BROKER_TOKEN.trim(), checkedGpuReply) : null;
+
+function mapleDocuments(body) {
+  if (FIXTURES_ONLY) {
+    if (body.fixtureVersion === undefined || body.fixtureVersion === "original") return ORIGINALS;
+    if (body.fixtureVersion === "revised") return REVISED;
+    throw Object.assign(new Error("Invalid demo version."), { status: 400 });
+  }
+  const docs = body.docs;
+  if (docs !== undefined && (!Array.isArray(docs) || docs.length !== ORIGINALS.length || docs.some((d) => !d || typeof d.text !== "string" || d.text.length >= 20_000 || !ORIGINALS.some((o) => o.id === d.id)) || new Set(docs.map((d) => d.id)).size !== ORIGINALS.length)) {
+    throw Object.assign(new Error("Invalid demo documents."), { status: 400 });
+  }
+  return cleanDocs(docs, ORIGINALS);
+}
+
+const STATEMENT_AMOUNT = /^((?:Sale price|Credit purchaser with deposits|Balance due on closing): )\$(?:0|[1-9]\d{0,2}(?:,\d{3}){0,4})(?:\.\d{2})?\.$/;
+function demoStatement(doc, text) {
+  if (!doc.id.endsWith("-soa")) return false;
+  const oldLines = doc.text.split("\n");
+  const newLines = text.split("\n");
+  return oldLines.length === newLines.length && oldLines.every((line, i) => {
+    if (line === newLines[i]) return true;
+    const title = line.match(STATEMENT_AMOUNT)?.[1];
+    return Boolean(title && title === newLines[i].match(STATEMENT_AMOUNT)?.[1]);
+  });
+}
 
 function checkedGpuReply(kind, payload, reply) {
   const bad = { status: 503, body: { error: "The private GPU did not answer. Please try again." } };
@@ -49,6 +75,13 @@ function checkedGpuReply(kind, payload, reply) {
     return { status: 200, body: { report, model: String(reply.body.model).slice(0, 100), candidates: facts.length || Number(reply.body.candidates) || 0, accepted: report.ai ? report.ai.accepted : 0, rechecked: Boolean(facts.length) } };
   }
   if (typeof reply.body?.answer !== "string" || !Array.isArray(reply.body.cites)) return bad;
+  if (kind === "desk") {
+    if (!Array.isArray(reply.body.edits)) return bad;
+    const body = checkDeskReply(reply.body, [...payload.deskDocs, ...payload.mapleDocs]);
+    body.dropped = [...body.dropped, ...(Array.isArray(reply.body.dropped) ? reply.body.dropped : [])].slice(0, 100);
+    body.editsDropped = [...body.editsDropped, ...(Array.isArray(reply.body.editsDropped) ? reply.body.editsDropped : [])].slice(0, 100);
+    return { status: 200, body: { ...body, model: String(reply.body.model || "Private GPU").slice(0, 100) } };
+  }
   const { kept, dropped } = checkQuotes(reply.body.cites, payload.docs);
   const findings = runCheck(payload.docs).findings;
   return { status: 200, body: {
@@ -60,10 +93,7 @@ function checkedGpuReply(kind, payload, reply) {
   } };
 }
 
-// Grace's chat on the firm desk runs only on the real model (Jan 1: Slava chose "Real model").
-const CHAT = ANTHROPIC;
-const MAPLE_TITLES = { "01-disclosure-statement": "disclosure statement", "02-declaration": "declaration", "03-budget-statement": "budget statement", "04-agreement-of-purchase-and-sale": "agreement of purchase and sale", "05-tarion-addendum": "Tarion addendum" };
-const page = render("hosted", { live: LIVE, voice: VOICE, localModel: LOCAL, modelRead: LOCAL || GPU, chat: CHAT });
+const page = render("hosted", { live: LIVE, voice: VOICE, localModel: LOCAL, modelRead: MODEL_READ, chat: CHAT, fixturesOnly: FIXTURES_ONLY });
 const OG_PNG = readFileSync(new URL("./web/assets/og.png", import.meta.url));
 // Grace's recorded lines (made once with ElevenLabs). Served as plain files, so listening needs no key and sends nothing.
 const CLIP_DIR = new URL("./web/assets/voice/", import.meta.url);
@@ -89,7 +119,9 @@ function pageFor(req) {
   if (!/^[a-z0-9.-]+(:\d{2,5})?$/i.test(host)) return page;
   const origin = `https://${host}`;
   const t = "Grace: condo document check (demo)";
-  const d = "Check an amended disclosure statement: every change quoted from both versions, and the package checked again. Made-up documents. Nothing you type or open leaves the page.";
+  const d = "Check an amended disclosure statement and compare the fictional closing files. " + (FIXTURES_ONLY && LIVE
+    ? "If you ask Grace a question, XIO’s model reads your question and the sample files. Opened files stay in your browser."
+    : LIVE || VOICE ? "The checks run in your browser. Optional AI features use the configured service." : "Nothing you type or open leaves the page.");
   return page.replace("<!--OG-->", [
     `<meta property="og:type" content="website">`, `<meta property="og:site_name" content="XIO AI">`,
     `<meta property="og:title" content="${t}">`, `<meta property="og:description" content="${d}">`,
@@ -104,8 +136,9 @@ const CSP = `default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-i
 
 // Simple per-visitor and per-day limits so a shared link can't run up a bill.
 const hits = new Map(); let day = new Date().toISOString().slice(0, 10); let dayCount = { grace: 0, voice: 0 };
-const DAILY = { grace: Number(process.env.GRACE_DAILY_LIMIT || 600), voice: Number(process.env.VOICE_DAILY_LIMIT || 400) };
-const HOURLY = { grace: 60, voice: 60 };
+const dailyGrace = Number(process.env.GRACE_DAILY_LIMIT ?? (FIXTURES_ONLY ? 30 : 600));
+const DAILY = { grace: Number.isSafeInteger(dailyGrace) && dailyGrace >= 0 ? dailyGrace : FIXTURES_ONLY ? 30 : 600, voice: Number(process.env.VOICE_DAILY_LIMIT || 400) };
+const HOURLY = { grace: FIXTURES_ONLY ? 12 : 60, voice: 60 };
 function allow(req, kind) {
   const today = new Date().toISOString().slice(0, 10);
   if (today !== day) { day = today; dayCount = { grace: 0, voice: 0 }; hits.clear(); }
@@ -141,7 +174,7 @@ async function readJson(req, max) {
 }
 const json = (res, code, body) => { res.writeHead(code, { "content-type": "application/json", "cache-control": "no-store" }); res.end(JSON.stringify(body)); };
 
-async function handle(req, res) {
+async function handle(req, res, worker = false) {
   const path = (req.url || "/").split("?")[0];
   try {
     // The PDF reader (pdf.js, Apache-2.0). Only code is served; a PDF the visitor opens is read in their browser.
@@ -179,7 +212,7 @@ async function handle(req, res) {
     }
 
     if (path === "/api/read" && req.method === "POST") {
-      if (!GPU && !LOCAL) return json(res, 404, { error: "Private document reading is off." });
+      if (!MODEL_READ) return json(res, 404, { error: "Private document reading is off." });
       if (!allow(req, "grace")) return json(res, 429, { error: "Grace has answered a lot of questions from this link today. Try again later." });
       const body = await readJson(req, 150_000);
       if (typeof body.text !== "string" || !body.text.trim() || body.text.length > 30_000) return json(res, 400, { error: "Choose a text document of up to 30,000 characters." });
@@ -200,10 +233,7 @@ async function handle(req, res) {
       const body = await readJson(req, 200_000);
       const question = typeof body.question === "string" ? body.question.trim().slice(0, 800) : "";
       if (!question) return json(res, 400, { error: "Empty question." });
-      if (body.docs !== undefined && (!Array.isArray(body.docs) || body.docs.length !== ORIGINALS.length || body.docs.some((d) => !d || typeof d.text !== "string" || d.text.length >= 20_000 || !ORIGINALS.some((o) => o.id === d.id)) || new Set(body.docs.map((d) => d.id)).size !== ORIGINALS.length)) {
-        return json(res, 400, { error: "Invalid demo documents." });
-      }
-      const docs = cleanDocs(body.docs, ORIGINALS);
+      const docs = mapleDocuments(body);
       if ((LOCAL || GPU) && docs.reduce((sum, doc) => sum + doc.text.length, 0) > 120_000) return json(res, 400, { error: "Document package exceeds the model's input limit." });
       const decisions = body.decisions && typeof body.decisions === "object" && !Array.isArray(body.decisions)
         ? Object.fromEntries(Object.entries(body.decisions).filter(([, call]) => call === "raise" || call === "note")) : {};
@@ -220,6 +250,14 @@ async function handle(req, res) {
     }
 
     if (path === "/api/desk" && req.method === "POST") {
+      if (worker) {
+        const context = await readJson(req, 300_000);
+        if (typeof context.question !== "string" || !context.question.trim() || !Array.isArray(context.deskDocs) || !Array.isArray(context.mapleDocs) || !Array.isArray(context.findings)) {
+          return json(res, 400, { error: "Invalid desk request." });
+        }
+        const out = await withDeskLease(() => askDeskLocal({ baseUrl: DESK_OLLAMA, model: DESK_MODEL }, context));
+        return json(res, 200, { ...out, model: DESK_MODEL });
+      }
       if (!CHAT) return json(res, 404, { error: "Grace's chat is off on this link." });
       if (!allow(req, "grace")) return json(res, 429, { error: "Grace has answered a lot of questions from this link today. Try again later." });
       const body = await readJson(req, 300_000);
@@ -228,19 +266,23 @@ async function handle(req, res) {
       // The demo's date comes from the page, but only within two days of the server's own clock.
       const sent = Date.parse(body.now), nowMs = Date.now();
       const now = Number.isFinite(sent) && Math.abs(sent - nowMs) < 2 * 86_400_000 ? new Date(sent) : new Date(nowMs);
-      const ids = new Set(fdDeskDocs(now).map((d) => d.id).filter((id) => id.startsWith("lc-")));
       const overrides = {};
       if (body.overrides && typeof body.overrides === "object" && !Array.isArray(body.overrides)) {
-        for (const [k, v] of Object.entries(body.overrides)) if (ids.has(k) && typeof v === "string" && v.length < 8000) overrides[k] = v;
+        for (const doc of fdDeskDocs(now)) {
+          const text = body.overrides[doc.id];
+          if (doc.id.startsWith("lc-") && typeof text === "string" && text.length < 8000 && (!FIXTURES_ONLY || demoStatement(doc, text))) overrides[doc.id] = text;
+        }
       }
-      if (body.docs !== undefined && (!Array.isArray(body.docs) || body.docs.length !== ORIGINALS.length || body.docs.some((d) => !d || typeof d.text !== "string" || d.text.length >= 20_000 || !ORIGINALS.some((o) => o.id === d.id)) || new Set(body.docs.map((d) => d.id)).size !== ORIGINALS.length)) {
-        return json(res, 400, { error: "Invalid demo documents." });
-      }
-      const maple = cleanDocs(body.docs, ORIGINALS).map((d) => ({ ...d, title: MAPLE_TITLES[d.id] || d.id }));
+      const maple = mapleDocuments(body).map((d) => ({ ...d, title: MAPLE_TITLES[d.id] || d.id }));
       const history = Array.isArray(body.history) ? body.history.slice(-8).filter((h) => h && typeof h.q === "string" && typeof h.a === "string").map((h) => ({ q: h.q.slice(0, 600), a: h.a.slice(0, 900) })) : [];
       const screen = typeof body.screen === "string" ? body.screen.slice(0, 300) : "";
       const state = typeof body.state === "string" ? body.state.slice(0, 1500) : "";
-      const out = await askDesk(client, { question, screen, state, history, deskDocs: fdDeskDocs(now, overrides), mapleDocs: maple, findings: runCheck(maple).findings });
+      const context = { question, screen, state, history, deskDocs: fdDeskDocs(now, overrides), mapleDocs: maple, findings: runCheck(maple).findings };
+      if (FIXTURES_ONLY) {
+        const queued = gpu.enqueue("desk", context);
+        return queued.id ? json(res, 202, { id: queued.id }) : json(res, queued.status, { error: queued.error });
+      }
+      const out = await askDesk(client, context);
       return json(res, 200, { ...out, model: LIVE_MODEL });
     }
 
@@ -279,7 +321,7 @@ async function handle(req, res) {
   }
 }
 
-createServer(handle).listen(PORT, LOCAL ? "127.0.0.1" : "0.0.0.0", () => console.log(`Maple Ridge hosted demo on port ${PORT} (live answers ${LIVE ? "on" : "off"}, private GPU ${GPU || LOCAL ? "on" : "off"}, voice ${VOICE ? "on" : "off"})`));
+createServer((req, res) => handle(req, res)).listen(PORT, LOCAL ? "127.0.0.1" : "0.0.0.0", () => console.log(`Maple Ridge hosted demo on port ${PORT} (live answers ${LIVE ? "on" : "off"}, private GPU ${GPU || LOCAL ? "on" : "off"}, voice ${VOICE ? "on" : "off"})`));
 
 if (LOCAL) {
   const tokenFile = process.env.GRACE_GPU_TOKEN_FILE || "/workspace/slava/brattys-condo-state/proxy-token";
@@ -288,7 +330,7 @@ if (LOCAL) {
     if (req.method === "GET" && req.url === "/health") return res.end("ok");
     const actual = Buffer.from(String(req.headers.authorization || ""));
     if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return json(res, 401, { error: "Unauthorized" });
-    if (req.method !== "POST" || !["/api/grace", "/api/read"].includes(req.url)) return json(res, 404, { error: "Not found" });
-    return handle(req, res);
+    if (req.method !== "POST" || !["/api/grace", "/api/read", "/api/desk"].includes(req.url)) return json(res, 404, { error: "Not found" });
+    return handle(req, res, true);
   }).listen(Number(process.env.GRACE_GPU_PROXY_PORT || 8792), "127.0.0.1");
 }

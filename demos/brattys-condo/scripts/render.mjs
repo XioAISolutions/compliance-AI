@@ -37,6 +37,7 @@ export function render(mode, opts = {}) {
     .replace("__STEP_CLIPS__", hosted && existsSync(`${root}web/assets/voice/step1.mp3`) ? JSON.stringify({ 1: "/voice/step1.mp3", 2: "/voice/step2.mp3", 3: "/voice/step3.mp3" }) : "null")
     .replace("__LOCAL_MODEL__", opts.localModel ? "true" : "false")
     .replace("__MODEL_READ__", opts.modelRead ? "true" : "false")
+    .replace("__FIXTURE_ONLY__", opts.fixturesOnly ? "true" : "false")
     .replace("__LIMIT_READER__", limit)
     .replace("__DOCS__", () => JSON.stringify(docs).replace(/</g, "\\u003c"))
     .replace("__CLEAN__", () => JSON.stringify(loadPackage(`${root}docs/maple-ridge-clean`)).replace(/</g, "\\u003c"))

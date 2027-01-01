@@ -38,6 +38,7 @@ export function render(mode, opts = {}) {
     .replace("__LOCAL_MODEL__", opts.localModel ? "true" : "false")
     .replace("__MODEL_READ__", opts.modelRead ? "true" : "false")
     .replace("__FIXTURE_ONLY__", opts.fixturesOnly ? "true" : "false")
+    .replace("__SPEECH__", opts.speech ? "true" : "false")
     .replace("__LIMIT_READER__", limit)
     .replace("__DOCS__", () => JSON.stringify(docs).replace(/</g, "\\u003c"))
     .replace("__CLEAN__", () => JSON.stringify(loadPackage(`${root}docs/maple-ridge-clean`)).replace(/</g, "\\u003c"))

@@ -152,6 +152,13 @@ The server selects its own original or amended Maple Ridge sample. The browser s
 questions, recent chat and the fictional closing desk context when the visitor uses live chat.
 Set `GRACE_LINK_SENDS=0` to switch model requests off while keeping the document checks available.
 
+For English dictation, install the pinned TinyASR CPU executable on the broker host with
+`scripts/setup-tinyasr.sh`, update and restart the condo app and broker worker, then set
+`GRACE_LINK_SPEECH=1` on Railway. Dictation accepts up to 12 seconds. The worker deletes the
+temporary audio file after decoding. The transcript goes into the message field for review.
+Pressing Send runs the question on Qwen, which claims the existing exclusive GPU lease.
+Set `GRACE_LINK_SPEECH=0` to hide the microphone while keeping text chat available.
+
 Other hosted modes also require `GRACE_LINK_SENDS=1` and can use these optional variables:
 
 - `ANTHROPIC_API_KEY`: Grace answers open questions with a live model (`engine/live.mjs`, default

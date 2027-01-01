@@ -49,7 +49,7 @@ async function hosted(token, run, extra = { GRACE_LINK_SENDS: "1" }) {
   await new Promise((resolve) => socket.listen(0, "127.0.0.1", resolve));
   const port = socket.address().port;
   await new Promise((resolve) => socket.close(resolve));
-  const child = spawn(process.execPath, ["hosted.mjs"], { cwd: new URL("..", import.meta.url), env: { ...process.env, PORT: String(port), GRACE_GPU_BROKER_TOKEN: token, GRACE_DESK_LOCAL: "0", ANTHROPIC_API_KEY: "", ELEVENLABS_API_KEY: "", GRACE_LINK_SENDS: "", GRACE_PUBLIC_FIXTURES_ONLY: "", ...extra }, stdio: "ignore" });
+  const child = spawn(process.execPath, ["hosted.mjs"], { cwd: new URL("..", import.meta.url), env: { ...process.env, PORT: String(port), GRACE_GPU_BROKER_TOKEN: token, GRACE_DESK_LOCAL: "0", ANTHROPIC_API_KEY: "", ELEVENLABS_API_KEY: "", GRACE_LINK_SENDS: "", GRACE_PUBLIC_FIXTURES_ONLY: "", GRACE_LINK_SPEECH: "", ...extra }, stdio: "ignore" });
   const base = `http://127.0.0.1:${port}`;
   async function post(path, body, headers = {}) {
     const r = await fetch(base + path, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
@@ -90,8 +90,9 @@ test("the sends switch disables GPU chat even when public fixtures and a token a
   assert.match(page.headers.get("content-security-policy"), /connect-src 'none'/);
   assert.equal((await page.text()).match(/const CHAT = (true|false)/)?.[1], "false");
   assert.equal((await post("/api/desk", QUESTION)).status, 404);
+  assert.equal((await post("/api/speech", { audio: "aaaa" })).status, 404);
   assert.equal((await post("/api/gpu/work", {}, AUTH)).status, 404);
-}, { GRACE_LINK_SENDS: "0", GRACE_PUBLIC_FIXTURES_ONLY: "1" }));
+}, { GRACE_LINK_SENDS: "0", GRACE_PUBLIC_FIXTURES_ONLY: "1", GRACE_LINK_SPEECH: "1" }));
 
 test("hosted GPU endpoints authenticate, validate and return checked results", () => hosted(TOKEN, async (base, post) => {
   const page = await fetch(base).then((r) => r.text());
@@ -193,3 +194,22 @@ test("public GPU desk checks edits and keeps uploaded review text out of both qu
   assert(!JSON.stringify(legacyWork.payload).includes(marker));
   assert.equal(legacyWork.payload.docs[0].text, originals[0].text);
 }, { GRACE_LINK_SENDS: "1", GRACE_PUBLIC_FIXTURES_ONLY: "1" }));
+
+test("dictation queues bounded PCM and returns editable text without starting a desk question", () => hosted(TOKEN, async (base, post) => {
+  assert.match(await fetch(base).then((r) => r.text()), /const SPEECH = true/);
+  assert.equal((await post("/api/speech", { audio: "aaaa" })).status, 400);
+  assert.equal((await post("/api/speech", { audio: "/".repeat(520_000) })).status, 413);
+  const audio = Buffer.alloc(16_000).toString("base64");
+  const worker = post("/api/gpu/work", {}, AUTH);
+  await sleep(100);
+  const queued = await post("/api/speech", { audio, docs: "should not be forwarded" });
+  assert.equal(queued.status, 202);
+  const { job, claim, kind, payload } = (await worker).body;
+  assert.equal(kind, "speech");
+  assert.deepEqual(payload, { audio });
+  const text = "Fix the statement for unit 807.";
+  const reply = { status: 200, body: { text } };
+  assert.equal((await post("/api/gpu/result", { job, claim, reply })).status, 401);
+  assert.equal((await post("/api/gpu/result", { job, claim, reply }, AUTH)).status, 200);
+  assert.deepEqual(await post("/api/grace/result", { id: queued.body.id }), { status: 200, body: { text } });
+}, { GRACE_LINK_SENDS: "1", GRACE_PUBLIC_FIXTURES_ONLY: "1", GRACE_LINK_SPEECH: "1" }));

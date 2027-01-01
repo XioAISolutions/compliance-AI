@@ -67,13 +67,13 @@ def run(args):
             if status != 200 or not isinstance(work, dict):
                 raise RuntimeError(f"broker status {status}")
             delay = 2
-            print("Received GPU question", flush=True)
+            print("Received demo request", flush=True)
             claim = {"job": work["job"], "claim": work["claim"]}
             stop = threading.Event()
             pulse = threading.Thread(target=heartbeat, args=(args.host, broker_token, claim, stop), daemon=True)
             pulse.start()
             try:
-                route = {"grace": "/api/grace", "desk": "/api/desk", "read": "/api/read"}[work["kind"]]
+                route = {"grace": "/api/grace", "desk": "/api/desk", "read": "/api/read", "speech": "/api/speech"}[work["kind"]]
                 status, answer = request(f"{args.local}{route}", local_token, work["payload"], timeout=450)
                 if status != 200 or not isinstance(answer, dict):
                     raise RuntimeError("local model unavailable")
@@ -92,7 +92,7 @@ def run(args):
                 time.sleep(2)
             stop.set()
             pulse.join(timeout=12)
-            print(f"GPU question finished (local status {reply['status']})", flush=True)
+            print(f"Demo request finished (local status {reply['status']})", flush=True)
         except (OSError, ValueError, RuntimeError, KeyError) as error:
             # Avoid including response contents, questions, documents, or credentials in logs.
             print(f"Worker reconnecting ({type(error).__name__})", flush=True)

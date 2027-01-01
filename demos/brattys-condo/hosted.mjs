@@ -16,6 +16,7 @@ import { askLive, askLocal, cleanDocs, checkQuotes, LIVE_MODEL } from "./engine/
 import { createGpuBroker } from "./engine/gpu-broker.mjs";
 import { askDesk, askDeskLocal, checkDeskReply } from "./engine/desk-chat.mjs";
 import { fdDeskDocs } from "./engine/firmdesk.mjs";
+import { decodeSpeech, SPEECH_BODY_LIMIT, transcribeSpeech } from "./engine/speech.mjs";
 
 const PORT = Number(process.env.PORT || 8080);
 const LOCAL = process.env.GRACE_DESK_LOCAL === "1";
@@ -26,6 +27,8 @@ const GPU = !LOCAL && LINK_SENDS && Boolean(process.env.GRACE_GPU_BROKER_TOKEN?.
 const MODEL_READ = LOCAL || (GPU && !FIXTURES_ONLY);
 const LIVE = LOCAL || ANTHROPIC || GPU;
 const CHAT = ANTHROPIC || (FIXTURES_ONLY && GPU);
+const SPEECH = FIXTURES_ONLY && GPU && process.env.GRACE_LINK_SPEECH === "1";
+const SPEECH_BIN = process.env.GRACE_TINYASR_BIN || "/workspace/slava/brattys-condo-state/tinyasr/tinyasr-transcribe";
 const VOICE = !FIXTURES_ONLY && LINK_SENDS && Boolean(process.env.ELEVENLABS_API_KEY);
 const VOICE_ID = process.env.ELEVENLABS_VOICE_ID || "JBFqnCBsd6RMkjVDRZzb";
 const VOICE_MODEL = process.env.ELEVENLABS_MODEL || "eleven_flash_v2_5";
@@ -64,6 +67,12 @@ function demoStatement(doc, text) {
 }
 
 function checkedGpuReply(kind, payload, reply) {
+  if (kind === "speech") {
+    if (reply?.status !== 200 || typeof reply.body?.text !== "string") {
+      return { status: 503, body: { error: "Dictation is temporarily unavailable. You can still type your question." } };
+    }
+    return { status: 200, body: { text: reply.body.text.slice(0, 1200) } };
+  }
   const bad = { status: 503, body: { error: "The private GPU did not answer. Please try again." } };
   if (reply?.status !== 200) return bad;
   if (kind === "read") {
@@ -93,7 +102,7 @@ function checkedGpuReply(kind, payload, reply) {
   } };
 }
 
-const page = render("hosted", { live: LIVE, voice: VOICE, localModel: LOCAL, modelRead: MODEL_READ, chat: CHAT, fixturesOnly: FIXTURES_ONLY });
+const page = render("hosted", { live: LIVE, voice: VOICE, localModel: LOCAL, modelRead: MODEL_READ, chat: CHAT, fixturesOnly: FIXTURES_ONLY, speech: SPEECH });
 const OG_PNG = readFileSync(new URL("./web/assets/og.png", import.meta.url));
 // Grace's recorded lines (made once with ElevenLabs). Served as plain files, so listening needs no key and sends nothing.
 const CLIP_DIR = new URL("./web/assets/voice/", import.meta.url);
@@ -209,6 +218,16 @@ async function handle(req, res, worker = false) {
       if (typeof body.id !== "string" || !/^[A-Za-z0-9_-]{32}$/.test(body.id)) return json(res, 400, { error: "Invalid question ticket." });
       const result = gpu.result(body.id);
       return json(res, result.status, result.body);
+    }
+
+    if (path === "/api/speech" && req.method === "POST") {
+      if (!worker && !SPEECH) return json(res, 404, { error: "Dictation is off on this link." });
+      if (!worker && !allow(req, "grace")) return json(res, 429, { error: "This link has reached its request limit. Try again later." });
+      const { audio } = await readJson(req, SPEECH_BODY_LIMIT);
+      const pcm = decodeSpeech(audio);
+      if (worker) return json(res, 200, { text: await transcribeSpeech(pcm, SPEECH_BIN) });
+      const queued = gpu.enqueue("speech", { audio });
+      return queued.id ? json(res, 202, { id: queued.id }) : json(res, queued.status, { error: queued.error });
     }
 
     if (path === "/api/read" && req.method === "POST") {
@@ -330,7 +349,7 @@ if (LOCAL) {
     if (req.method === "GET" && req.url === "/health") return res.end("ok");
     const actual = Buffer.from(String(req.headers.authorization || ""));
     if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return json(res, 401, { error: "Unauthorized" });
-    if (req.method !== "POST" || !["/api/grace", "/api/read", "/api/desk"].includes(req.url)) return json(res, 404, { error: "Not found" });
+    if (req.method !== "POST" || !["/api/grace", "/api/read", "/api/desk", "/api/speech"].includes(req.url)) return json(res, 404, { error: "Not found" });
     return handle(req, res, true);
   }).listen(Number(process.env.GRACE_GPU_PROXY_PORT || 8792), "127.0.0.1");
 }

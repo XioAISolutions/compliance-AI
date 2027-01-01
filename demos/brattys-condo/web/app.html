@@ -220,6 +220,7 @@
 .gc-note{font-size:.85em;color:#8a5a00}.gc-acts{margin:4px 0 0}
 .gc-chips{display:flex;gap:8px;overflow-x:auto;padding:6px 14px}.gc-chips button{flex:none;border:1px solid var(--accent);color:var(--accent);background:#fff;border-radius:999px;padding:7px 12px;font:inherit;font-size:.9em;cursor:pointer}
 .gc-form{display:flex;gap:8px;padding:8px 14px 4px;align-items:flex-end}.gc-form textarea{flex:1;min-width:0;font:inherit;font-size:16px;border:1px solid #9aa4b5;border-radius:12px;padding:10px;resize:none}.gc-form .ez-big{width:auto;margin:0;padding:12px 18px}
+.gc-speech{padding:0 14px 4px;font-size:.83em;color:#5b6474}.gc-speech button{margin:0 8px 0 0}.gc-speech p{margin:2px 0}
 .gc-fine{font-size:.75em;color:#5b6474;margin:0;padding:0 14px calc(8px + env(safe-area-inset-bottom))}
 .gchat-open{display:block;width:100%;text-align:left;border:2px solid var(--accent);border-radius:14px;background:#fff;padding:13px 16px;font:inherit;color:#5b6474;cursor:pointer;margin:6px 0 4px}.gchat-open b{color:var(--accent)}
 @media (max-width:480px) {
@@ -386,6 +387,10 @@
   <div class="gc-log" id="gchat-log" aria-live="polite"></div>
   <div class="gc-chips" id="gchat-chips"></div>
   <form class="gc-form" id="gchat-form"><textarea id="gchat-in" rows="2" maxlength="1200" aria-label="Message Grace" placeholder="Ask a question or tell Grace what to change"></textarea><button class="ez-big ez-go" id="gchat-send" type="submit">Send</button></form>
+  <div class="gc-speech" id="gchat-speech" hidden>
+    <button class="ez-small" id="gchat-mic" type="button" aria-describedby="gchat-mic-note">Dictate</button><span id="gchat-mic-status" role="status"></span>
+    <p id="gchat-mic-note">Up to 12 seconds in English. XIO transcribes the clip. Review the text before sending.</p>
+  </div>
   <p class="gc-fine" id="gchat-privacy"></p>
 </div>
 
@@ -475,6 +480,7 @@ const LIVE = __LIVE__;
 const LOCAL_MODEL = __LOCAL_MODEL__;
 const MODEL_READ = __MODEL_READ__;
 const FIXTURE_ONLY = __FIXTURE_ONLY__;
+const SPEECH = __SPEECH__;
 // On the hosted link with the GPU worker, questions and chosen file text travel through Railway to XIO's RTX 4090.
 const ROUTE = "through Railway, the service that hosts this link, to an RTX 4090 graphics card that XIO AI runs";
 const FIXTURE_DISCLOSURE = "Your messages and the fictional case context go through Railway to XIO AI’s 4090. Uploaded files stay in your browser. Use the sample files for chat and keep client details out of your messages.";
@@ -1037,6 +1043,7 @@ function conflictText() {
 // separate code; a change is applied only when the lawyer presses Apply.
 const CHAT = __CHAT__;
 var deskOverrides = {}; let chatLog = [], chatBusy = false, chatOpen = false;
+let dictation = null;
 function chatDocTitle(id) {
   if (String(id).startsWith("lc-") || String(id).startsWith("mail-") || id === "firm-matters" || id === "new-matter") { const d = fdDeskDocs(DESK_NOW, deskOverrides).find((x) => x.id === id); return d ? d.title : id; }
   return `Maple Ridge Towers ${shortName(origTitle(id))}`;
@@ -1069,7 +1076,10 @@ function chatChips() {
   return ["What needs me first today?", "Which closing is most at risk?", "Any conflicts with the new matter?"];
 }
 function chatOpenNow() { chatOpen = true; $("gchat").hidden = false; document.body.classList.add("chatting"); renderChat(); setTimeout(() => { try { $("gchat-in").focus(); } catch {} }, 50); }
-function chatClose() { chatOpen = false; $("gchat").hidden = true; document.body.classList.remove("chatting"); renderEasy(); }
+function chatClose() {
+  cancelDictation();
+  chatOpen = false; $("gchat").hidden = true; document.body.classList.remove("chatting"); renderEasy();
+}
 const OPEN_LABEL = (o) => o === "closings" ? "Open the closing files" : o === "conflict" ? "Open the conflict search" : o === "inbox" ? "Open the mail" : o === "review" ? "Open the amendment review" : o === "home" ? "Back to your desk" : o.startsWith("unit:") ? `Open Unit ${o.slice(5)}` : "";
 function redlineLine(a, b) { return redline(wordDiff(a, b)); }
 function renderChat() {
@@ -1079,7 +1089,7 @@ function renderChat() {
   const hello = `<div class="gc-g"><p>I've read the closing files, the overnight mail, the firm's matters and the Maple Ridge package. Tell me what you need, or ask me to change a document. I'll show you the change before anything is applied.</p>${scope}</div>`;
   log.innerHTML = hello + chatLog.map((m, i) => {
     const q = `<div class="gc-me">${esc(m.q)}</div>`;
-    if (m.pending) return q + `<div class="gc-g gc-wait"><p>Grace is reading the files…</p></div>`;
+    if (m.pending) return q + `<div class="gc-g gc-wait"><p>${FIXTURE_ONLY ? "Starting the model and reading the sample files…" : "Grace is reading the files…"}</p></div>`;
     if (m.error) return q + `<div class="gc-g"><p>I couldn't answer just now: ${esc(m.error)}</p></div>`;
     const a = m.a;
     const cites = a.cites.length ? `<div class="gc-cites">${a.cites.map((c) => `<div class="gc-cite"><small>${esc(chatDocTitle(c.doc_id))}, line ${c.line} · <b>✓ found word for word</b></small>“${esc(c.quote)}”</div>`).join("")}</div>` : "";
@@ -1095,12 +1105,13 @@ function renderChat() {
     return q + `<div class="gc-g"><p>${esc(a.answer)}</p>${cites}${edits}${applyAll}${draft}${gone}<p class="gc-acts">${open}${listen}</p></div>`;
   }).join("");
   $("gchat-chips").innerHTML = chatBusy ? "" : chatChips().map((c) => `<button data-chat="chip">${esc(c)}</button>`).join("");
-  $("gchat-send").disabled = chatBusy;
+  $("gchat-send").disabled = chatBusy || Boolean(dictation);
+  $("gchat-mic").disabled = chatBusy || Boolean(dictation && dictation.phase !== "recording");
   log.scrollTop = log.scrollHeight;
 }
 async function chatSend(text) {
   const q = String(text || "").trim().slice(0, 1200);
-  if (!q || chatBusy) return;
+  if (!q || chatBusy || dictation) return;
   const fixtureVersion = FIXTURE_ONLY ? mapleFixtureVersion() : null;
   const entry = { q, pending: true, mapleSnapshot: fixtureVersion ? docs : null };
   chatLog.push(entry); chatBusy = true; $("gchat-in").value = ""; renderChat();
@@ -1117,6 +1128,107 @@ async function chatSend(text) {
   } catch (e) { entry.error = e.message || String(e); }
   entry.pending = false; chatBusy = false; renderChat();
   if (entry.a && VOICE && voiceOn) speak({ text: entry.a.answer });
+}
+function setDictationStatus(message) {
+  $("gchat-mic").textContent = dictation?.phase === "recording" ? "Stop recording" : "Dictate";
+  $("gchat-mic-status").textContent = message;
+  renderChat();
+}
+function stopDictation(capture) {
+  if (capture !== dictation || capture.phase !== "recording") return;
+  clearTimeout(capture.timeout);
+  capture.phase = "transcribing";
+  capture.recorder.stop();
+  setDictationStatus("Transcribing…");
+}
+function cancelDictation() {
+  const capture = dictation;
+  if (!capture) return;
+  dictation = null;
+  clearTimeout(capture.timeout);
+  if (capture.recorder?.state === "recording") capture.recorder.stop();
+  capture.stream?.getTracks().forEach((track) => track.stop());
+  setDictationStatus("");
+}
+async function speechPayload(blob) {
+  const audio = new AudioContext();
+  try {
+    const source = await audio.decodeAudioData(await blob.arrayBuffer());
+    const count = Math.min(Math.floor(source.duration * 16_000), 12 * 16_000);
+    if (count < 4000) throw new Error("Record at least a quarter second of speech.");
+    const offline = new OfflineAudioContext(1, count, 16_000);
+    const input = offline.createBufferSource();
+    input.buffer = source;
+    input.connect(offline.destination);
+    input.start();
+    const pcm = (await offline.startRendering()).getChannelData(0);
+    const bytes = new DataView(new ArrayBuffer(pcm.length * 2));
+    for (let i = 0; i < pcm.length; i++) {
+      const sample = Math.max(-1, Math.min(1, pcm[i]));
+      bytes.setInt16(i * 2, sample * (sample < 0 ? 32768 : 32767), true);
+    }
+    const raw = new Uint8Array(bytes.buffer);
+    let text = "";
+    for (let i = 0; i < raw.length; i += 8192) text += String.fromCharCode(...raw.subarray(i, i + 8192));
+    return { audio: btoa(text) };
+  } finally {
+    await audio.close();
+  }
+}
+async function finishDictation(capture, chunks) {
+  clearTimeout(capture.timeout);
+  capture.stream.getTracks().forEach((track) => track.stop());
+  if (capture !== dictation) return;
+  let status;
+  try {
+    const payload = await speechPayload(new Blob(chunks, { type: capture.recorder.mimeType }));
+    if (capture !== dictation) return;
+    const result = await requestModel("/api/speech", payload);
+    if (capture !== dictation) return;
+    const field = $("gchat-in");
+    if (result.text) {
+      field.value = [field.value.trimEnd(), result.text].filter(Boolean).join(" ").slice(0, field.maxLength);
+      status = "Review the transcript before sending.";
+    } else {
+      status = "I didn’t hear speech. Try again or type your question.";
+    }
+  } catch (error) {
+    status = error.message || "Dictation is temporarily unavailable. You can still type.";
+  }
+  if (capture !== dictation) return;
+  dictation = null;
+  setDictationStatus(status);
+}
+async function toggleDictation() {
+  if (dictation) return stopDictation(dictation);
+  if (chatBusy) return;
+  const capture = { phase: "opening" };
+  dictation = capture;
+  setDictationStatus("Waiting for the microphone…");
+  try {
+    capture.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (capture !== dictation) {
+      capture.stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    capture.recorder = new MediaRecorder(capture.stream);
+    const chunks = [];
+    capture.recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
+    capture.recorder.onstop = () => finishDictation(capture, chunks);
+    capture.recorder.onerror = () => {
+      if (capture !== dictation) return;
+      cancelDictation();
+      setDictationStatus("Recording stopped. Try again or type your question.");
+    };
+    capture.recorder.start();
+    capture.phase = "recording";
+    capture.timeout = setTimeout(() => stopDictation(capture), 12_000);
+    setDictationStatus("Recording… tap Stop when you’re done.");
+  } catch {
+    if (capture !== dictation) return;
+    cancelDictation();
+    setDictationStatus("Couldn’t use the microphone. Check your browser permissions or type your question.");
+  }
 }
 // Apply one checked change. The line must still be there; otherwise nothing changes.
 function chatApply(i, j) {
@@ -1160,6 +1272,10 @@ function chatNavigate(o) {
 }
 if (CHAT) {
   $("gchat-privacy").textContent = FIXTURE_ONLY ? FIXTURE_DISCLOSURE : "Your messages, recent chat and review context go to the AI model. Use the sample files for chat.";
+  if (SPEECH && navigator.mediaDevices?.getUserMedia && window.MediaRecorder && window.AudioContext && window.OfflineAudioContext) {
+    $("gchat-speech").hidden = false;
+    $("gchat-mic").onclick = toggleDictation;
+  }
   $("chat-btn").hidden = false;
   $("chat-btn").onclick = () => (chatOpen ? chatClose() : chatOpenNow());
   $("gchat-close").onclick = chatClose;

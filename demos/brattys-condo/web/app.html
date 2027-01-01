@@ -1035,7 +1035,8 @@ document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.
 
 // ---------- easy view: one thing per screen, large text, two buttons ----------
 let easyIdx = -1;
-let ezGuide = false; // the guided three-step path from the first screen
+let ezGuide = false;
+let ezRulesHome = false; // checklist opened from the home screen, not as the last check of a review // the guided three-step path from the first screen
 const easyItems = () => byPriority(result.findings);
 const FACE = document.querySelector(".top .face").outerHTML;
 function setMode(easy) {
@@ -1110,7 +1111,7 @@ function renderRules() {
     const cards = c.status === "not_met" ? c.sources.filter((x) => !x.ok).map((x, k) => ezCard(x, "", k, 0.05)).join("") : "";
     return `<li class="${cls}"><span class="mk" aria-hidden="true">${mk}</span><div><b>${esc(c.label)}</b><div class="vals">${c.status === "met" ? "Met. " : c.status === "missing" ? "Missing. " : "Not met. "}${esc(c.detail)}</div>${cards}</div></li>`;
   }).join("");
-  return `${ezFlashMsg ? `<div class="ez-flash" role="status">${esc(ezFlashMsg)}</div>` : ""}${ezStep(2, "Last part of step 2: your firm's own rules", "Your firm sets these rules once and Grace checks every package against them. Choose a button at the bottom: put the rules not met on the fix list, or note them on the file.")}<div class="ez-count"><span>Last check</span><span class="ez-chip" title="Items on the fix list so far">On the fix list: ${raised}${call === "raise" ? ` + ${total}` : ""}</span></div>
+  return `${ezFlashMsg ? `<div class="ez-flash" role="status">${esc(ezFlashMsg)}</div>` : ""}${ezStep(2, "Last part of step 2: your firm's own rules", "Your firm sets these rules once and Grace checks every package against them. Choose a button at the bottom: put the rules not met on the fix list, or note them on the file.")}${ezRulesHome ? "" : `<div class="ez-count"><span>Last check</span><span class="ez-chip" title="Items on the fix list so far">On the fix list: ${raised}${call === "raise" ? ` + ${total}` : ""}</span></div>`}
     <h2 class="ez-in">Your firm's checklist and the defined terms</h2>
     <p>These are rules your firm sets once, and I check every package against them. ${cl.length ? (bad.length ? `<b>${bad.length} of ${cl.length} are not met.</b>` : `<b>All ${cl.length} are met.</b>`) : "No rules are set yet."}</p>
     <ul class="ez-rules">${li}</ul>
@@ -1119,10 +1120,10 @@ function renderRules() {
     <details class="ez-more"><summary>Change or save the rules</summary><p><button class="ez-small" data-ez="rules-edit">Change the rules</button><button class="ez-small" data-ez="rules-download">Download these rules</button><button class="ez-small" data-ez="rules-open">Open rules I saved before</button></p></details>
     ${tt.length ? `<h3>Defined terms and schedules</h3><p>A buyer's lawyer will notice a capitalized term that is never defined, or a schedule that isn't attached. <b>${tt.length} to look at.</b> I find these by pattern, so please confirm each one.</p><ul class="ez-rules">${termsLi}</ul>` : ""}
     ${call ? `<div class="ez-done">You chose: <b>${call === "raise" ? "Put them on the fix list" : "Note it on the file"}</b></div>` : ""}
-    <p style="margin-top:4px"><button class="ez-small" data-ez="back">Go back</button>${call ? `<button class="ez-small" data-ez="skip">Keep my choice and go on</button>` : ""}${listenBtn()}${readBtn()}</p>
-    <div class="ez-act">${total ? `<p>What would you like to do?</p>
+    <p style="margin-top:4px">${ezRulesHome ? `<button class="ez-small" data-ez="rules-home">Back to your desk</button>` : `<button class="ez-small" data-ez="back">Go back</button>${call ? `<button class="ez-small" data-ez="skip">Keep my choice and go on</button>` : ""}`}${listenBtn()}${readBtn()}</p>
+    ${ezRulesHome ? `<div class="ez-act"><button class="ez-big ez-go" data-ez="start">Start the Maple Ridge review<small>You decide these rules as the last part of step 2</small></button><button class="ez-big ez-alt" data-ez="rules-home">Back to your desk</button></div>` : `<div class="ez-act">${total ? `<p>What would you like to do?</p>
       <button class="ez-big ez-go" data-ez="rules-fix">Put the ${total} on the fix list<small>In their own sections, after the disagreements</small></button>
-      <button class="ez-big ez-alt" data-ez="rules-note">Leave them off, note it on the file</button>` : `<button class="ez-big ez-go" data-ez="skip">Go on</button>`}</div>`;
+      <button class="ez-big ez-alt" data-ez="rules-note">Leave them off, note it on the file</button>` : `<button class="ez-big ez-go" data-ez="skip">Go on</button>`}</div>`}`;
 }
 function renderRulesEdit() {
   const d = ezRulesEdit.draft;
@@ -1910,7 +1911,7 @@ $("easy").addEventListener("click", (e) => {
   if (a === "cmp") { ezHow = false; ezSrc = null; ezCheck = false; ezRulesEdit = null; ezCompare = { from: easyIdx, docId: "01-disclosure-statement", res: null }; return renderEasy(); }
   if (a === "cmp-sample") return runCompare("01-disclosure-statement", REVISED_SAMPLE, "");
   if (a === "hear") return hearStep(Number(b.dataset.n));
-  if (a === "start") { ezGuide = true; ezCompare = { from: "home", docId: "01-disclosure-statement", calls: {} }; return runCompare("01-disclosure-statement", REVISED_SAMPLE, ""); }
+  if (a === "start") { ezRulesHome = false; ezGuide = true; ezCompare = { from: "home", docId: "01-disclosure-statement", calls: {} }; return runCompare("01-disclosure-statement", REVISED_SAMPLE, ""); }
   if (a === "amend") { ezCompare = { from: "home", docId: "01-disclosure-statement", calls: {} }; return runCompare("01-disclosure-statement", REVISED_SAMPLE, ""); }
   if (a === "cmp-own") { const sel = $("cmp-doc"); if (sel) ezCompare.docId = sel.value; const inp = $("rev-file"); inp.value = ""; inp.click(); return; }
   if (a === "cmp-use") return useRevision();
@@ -1937,7 +1938,8 @@ $("easy").addEventListener("click", (e) => {
   if (a === "rules-download") return downloadRules();
   if (a === "rules-open") { const inp = $("rules-file"); inp.value = ""; inp.click(); return; }
   if (a === "rules-edit") { ezRulesEdit = { draft: rules.map((r) => ({ ...r })), msg: "" }; return renderEasy(); }
-  if (a === "rules") { ezSrc = null; ezCheck = false; ezHow = false; easyIdx = n; return renderEasy(); }
+  if (a === "rules") { ezRulesHome = easyIdx < 0; ezSrc = null; ezCheck = false; ezHow = false; easyIdx = n; return renderEasy(); }
+  if (a === "rules-home") { ezRulesHome = false; easyIdx = -1; return renderEasy(); }
   if (a === "terms-fix" || a === "terms-note") { decisions.terms = a === "terms-fix" ? "raise" : "note"; log_("item.decided", { reason: `Defined terms: ${a === "terms-fix" ? "put on the fix list" : "note on file"}` }); renderIssues(); renderSheet(); easyIdx = n + 2; return renderEasy(); }
   if (a === "rules-fix" || a === "rules-note") { decisions.checklist = a === "rules-fix" ? "raise" : "note"; if (((result.terms || {}).items || []).length) decisions.terms = decisions.checklist; log_("item.decided", { reason: `Firm checklist: ${a === "rules-fix" ? "put the rules not met on the fix list" : "note on file"}` }); renderIssues(); renderSheet(); ezFlashMsg = ""; easyIdx = n + 2; return renderEasy(); }
   if (a === "src") { ezSrc = { docId: b.dataset.doc, line: +b.dataset.line, from: easyIdx }; return renderEasy(); }

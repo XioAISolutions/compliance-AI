@@ -214,6 +214,9 @@
 .gc-g{margin:10px 0;max-width:94%;background:#fff;border:1px solid var(--line);border-radius:16px 16px 16px 4px;padding:10px 13px}.gc-g>p{margin:4px 0}
 .gc-wait p{color:#5b6474;font-style:italic}
 .gc-cite{border-left:4px solid var(--ok);padding:4px 8px;margin:6px 0;font-size:.92em}.gc-cite small{display:block;color:#4a5263}.gc-cite b{color:var(--ok)}
+.dk-fix{background:#fff;border:2px solid #cfe7e5;border-radius:12px;padding:12px 14px;margin:14px 0}.dk-fix p{margin:0 0 8px}.dk-fix ul{list-style:none;padding:0;margin:0}.dk-fix li{border-left:5px solid var(--ok);background:#f3faf8;border-radius:8px;padding:8px 12px;margin:6px 0;font-weight:600}
+.dk-q{margin:12px 0 6px;font-weight:600}.dk-two{display:flex;gap:10px;flex-wrap:wrap}.dk-pick{flex:1 1 140px;min-height:46px;background:#fff;color:var(--navy);border:2px solid #9aa3b5;border-radius:10px;font:inherit;font-weight:600;cursor:pointer}.dk-pick.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.gc-btn{display:inline-block;min-height:42px;padding:8px 16px;margin:6px 0 0;border-radius:10px;font:inherit;font-weight:600;cursor:pointer;background:#fff;color:var(--accent);border:2px solid var(--accent)}.gc-btn.gc-main{background:var(--accent);color:#fff;width:100%;margin-top:10px}
 .gc-edit{border:1px solid #c9d3e3;border-radius:10px;padding:8px 10px;margin:8px 0;background:#f8fafd}.gc-edit small{display:block;color:#4a5263;margin-bottom:4px}
 .gc-done{color:var(--ok);font-weight:700;margin:6px 0 0}
 .gc-draft{border:1px dashed #b8c2d3;border-radius:10px;padding:8px 10px;margin:8px 0}.gc-draft small{color:#4a5263}.gc-dtext{white-space:pre-wrap;margin:6px 0}
@@ -988,7 +991,7 @@ function renderUnit(unit) {
     <p class="muted">Buyer's lawyer: ${esc(x.buyerLaw)} · Lender: ${esc(x.lender)}</p>
     ${[...x.checks.filter((k) => !k.ok), ...x.checks.filter((k) => k.ok)].map((k) => `<div class="dk-check ${k.ok ? "ok" : "bad"}"><b>${k.ok ? "✓" : "✗"} ${esc(k.label)}</b><p>${esc(k.detail)}</p>${k.ok ? "" : k.quotes.map(deskQuote).join("")}</div>`).join("")}
     ${mail.map((m) => `<div class="dk-mail"><b>Email from ${esc(m.from)}, ${esc(m.date)}</b><p>“${esc(m.askQuote)}”</p><small>Grace filed it here because it names ${esc(m.because.join(" and "))}.</small></div>`).join("")}
-    ${draft.length ? `<div class="ez-say"><p><b>Corrected lines for a revised statement of adjustments</b> (worked out from the agreement; check before you send):</p><ul class="ez-list">${draft.map((d) => `<li>${esc(d)}</li>`).join("")}</ul></div>` : ""}
+    ${draft.length ? `<div class="dk-fix"><p><b>Corrected lines for a revised statement of adjustments</b> (worked out from the agreement; check before you send):</p><ul>${draft.map((d) => `<li>${esc(d)}</li>`).join("")}</ul></div>` : ""}
     ${call ? `<div class="ez-done">You chose: <b>${esc(UNIT_CALLS[call])}</b></div>` : ""}
     <div class="ez-act dk-act">${x.bad ? `<p>What would you like to do?</p>${Object.entries(UNIT_CALLS).map(([k, t], j) => `<button class="ez-big ${j ? "ez-alt" : "ez-go"}" data-ez="desk-call" data-unit="${esc(x.unit)}" data-call="${k}">${esc(t)}</button>`).join("")}` : `<p>Nothing for you on this file. It's ready for closing.</p>`}
     ${CHAT ? `<button class="ez-small" data-ez="chat-open">Ask Grace about this file</button>` : ""}<button class="ez-small" data-ez="desk-closings">All closings</button><button class="ez-small" data-ez="desk-home">Back to your desk</button>${next && next.unit !== x.unit ? `<button class="ez-small" data-ez="desk-unit" data-unit="${esc(next.unit)}">Next file that needs you: Unit ${esc(next.unit)}</button>` : ""}</div>`;
@@ -1001,7 +1004,7 @@ function renderConflict() {
     ${mail ? `<div class="dk-mail"><b>Email from ${esc(mail.from)}, ${esc(mail.date)}</b><p>“${esc(mail.body[0])}”</p><p>“${esc(mail.body[1])}”</p></div>` : ""}
     <p class="lead">Grace searched the ${k.parties} parties in the new matter against everyone in the firm's ${k.searched} other matters, including names spelled differently.</p>
     ${k.groups.map((g) => `<div class="dk-check bad"><b>${esc(g.name)}</b><small class="muted">${esc(g.role)}</small><p class="dk-lvl">${esc(label(g))}${g.exact ? "" : `: on file as “${esc(g.match)}”`}</p><ul class="ez-list">${g.matters.map((m) => `<li>${esc(m.why)} <span class="muted">${esc(m.matter.id)}</span></li>`).join("")}</ul>
-      ${g.exact ? "" : `<p>Is this the same company?<button class="ez-small${deskCalls["same:" + g.match] === "yes" ? " on" : ""}" data-ez="desk-same" data-name="${esc(g.match)}" data-v="yes">Same company</button><button class="ez-small${deskCalls["same:" + g.match] === "no" ? " on" : ""}" data-ez="desk-same" data-name="${esc(g.match)}" data-v="no">A different company</button></p>`}</div>`).join("")}
+      ${g.exact ? "" : `<p class="dk-q">Is this the same company? That's your call.</p><div class="dk-two"><button class="dk-pick${deskCalls["same:" + g.match] === "yes" ? " on" : ""}" data-ez="desk-same" data-name="${esc(g.match)}" data-v="yes">Same company</button><button class="dk-pick${deskCalls["same:" + g.match] === "no" ? " on" : ""}" data-ez="desk-same" data-name="${esc(g.match)}" data-v="no">A different company</button></div>`}</div>`).join("")}
     ${k.clear.map((p) => `<div class="dk-check ok"><b>✓ ${esc(p.name)}</b><small class="muted">${esc(p.role)}</small><p>No match in the firm's matters.</p></div>`).join("")}
     <div class="ez-why"><b>Grace finds names, not conflicts</b>Whether any of this is a conflict, and whether consent would be enough, is the lawyer's call.</div>
     ${call ? `<div class="ez-done">You chose: <b>${esc(CONFLICT_CALLS[call])}</b></div>` : ""}
@@ -1076,7 +1079,7 @@ function chatState() {
 function chatChips() {
   if (ezDesk && ezDesk.view === "unit") return [`What's wrong with Unit ${ezDesk.unit}?`, `Fix the statement of adjustments for Unit ${ezDesk.unit}`, `Draft a note to the buyer's lawyer for Unit ${ezDesk.unit}`];
   if (ezDesk && ezDesk.view === "conflict") return ["Why is Northgate flagged?", "Is Harbourview Retail the same company?", "Draft a consent letter outline for the two clients"];
-  if (ezDesk && ezDesk.view === "inbox") return ["Which email needs an answer today?", "Draft a reply to Ferncliff Trust about Unit 1510"];
+  if (ezDesk && ezDesk.view === "inbox") return ["Which email needs an answer today?", "Draft a note to the buyer's lawyer for Unit 1510 about the commitment"];
   if (ezDesk) return ["Which closing is most at risk?", "Fix every statement of adjustments that's wrong", "What's due today?"];
   if (easyIdx >= 0 && easyIdx < result.findings.length && (!FIXTURE_ONLY || mapleFixtureVersion())) return ["Explain a problem in the Maple Ridge sample", "Change the disclosure statement to match the declaration"];
   return ["What needs me first today?", "Which closing is most at risk?", "Any conflicts with the new matter?"];
@@ -1103,9 +1106,9 @@ function renderChat() {
     const gone = a.dropped.length + a.editsDropped.length ? `<p class="gc-note">${a.dropped.length ? `${a.dropped.length} ${a.dropped.length === 1 ? "quote was" : "quotes were"} removed because ${a.dropped.length === 1 ? "it wasn't" : "they weren't"} in the documents word for word. ` : ""}${a.editsDropped.length ? `${a.editsDropped.length} proposed ${a.editsDropped.length === 1 ? "change was" : "changes were"} held back because the line to replace wasn't in the document.` : ""}</p>` : "";
     const edits = a.edits.map((e, j) => {
       const done = m.applied && m.applied[j];
-      return `<div class="gc-edit"><small>${esc(chatDocTitle(e.doc_id))}, line ${e.line}</small><div class="redline">${redlineLine(e.find, e.replace)}</div>${done ? `<p class="gc-done">✓ ${esc(done)}</p>` : `<button class="ez-small gc-apply" data-chat="apply" data-i="${i}" data-j="${j}">Apply this change</button>`}</div>`;
+      return `<div class="gc-edit"><small>${esc(chatDocTitle(e.doc_id))}, line ${e.line}</small><div class="redline">${redlineLine(e.find, e.replace)}</div>${done ? `<p class="gc-done">✓ ${esc(done)}</p>` : `<button class="gc-btn gc-apply" data-chat="apply" data-i="${i}" data-j="${j}">Apply this change</button>`}</div>`;
     }).join("");
-    const applyAll = a.edits.length > 1 && a.edits.some((_, j) => !(m.applied && m.applied[j])) ? `<button class="ez-small" data-chat="apply-all" data-i="${i}">Apply all ${a.edits.length} changes</button>` : "";
+    const applyAll = a.edits.length > 1 && a.edits.some((_, j) => !(m.applied && m.applied[j])) ? `<button class="gc-btn gc-main" data-chat="apply-all" data-i="${i}">Apply all ${a.edits.length} changes</button>` : "";
     const draft = a.draft ? `<div class="gc-draft"><small>Draft for you to check (not sent)</small><div class="gc-dtext">${esc(a.draft)}</div><button class="ez-small" data-chat="copy" data-i="${i}">Copy the draft</button></div>` : "";
     const open = a.open ? `<button class="ez-small" data-chat="open" data-go="${esc(a.open)}">${esc(OPEN_LABEL(a.open))}</button>` : "";
     const listen = VOICE ? `<button class="ez-small" data-chat="listen" data-i="${i}">Listen</button>` : "";

@@ -215,9 +215,12 @@ export function fdDeskDocs(now = new Date(), overrides = {}) {
     "# Checks computed by code from the files on this desk",
     `Today in this demo is ${fdDayText(fdDemoDay(now))}.`,
     `The Lakeshore Commons closings are on ${fdDayText(c.day)}.`,
+    "The firm acts for the developer and vendor, Northgate Fictional Homes Inc. The firm does not act for any buyer. Each buyer has their own lawyer, named below. A letter from the firm never says it acts for a buyer.",
     ...c.items.map((x) => x.bad
       ? `Unit ${x.unit} (${x.buyer}): ${x.bad} ${x.bad === 1 ? "check fails" : "checks fail"}. ${x.checks.filter((q) => !q.ok).map((q) => `${q.label}: no. ${q.detail}`).join(" ")}`
       : `Unit ${x.unit} (${x.buyer}): all 5 checks pass.`),
+    ...c.items.map((x) => `Buyer's lawyer for Unit ${x.unit}: ${x.buyerLaw}. Lender: ${x.lender}.`),
+    "Unit 1510: only the purchaser's solicitor can ask Ferncliff Trust to extend the commitment. The firm's part is to ask the buyer's lawyer, Lavergne LLP, to make that request.",
     ...k.groups.map((g) => g.exact
       ? `Conflict search: ${g.name} appears in ${g.matters.length} of the firm's matters (${g.matters.map((m) => m.matter.id).join(", ")}).`
       : `Conflict search: the proposed client ${g.name} is spelled differently from ${g.match} in ${g.matters.map((m) => m.matter.id).join(", ")}. Nobody has confirmed whether they are the same company.`),
